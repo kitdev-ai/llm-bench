@@ -46,12 +46,15 @@ export class SseParser {
   /**
    * Signal end of stream. Processes a final unterminated line, if any, and
    * dispatches any pending event. (The SSE spec drops both; we keep them so
-   * servers that omit the final blank line still work.)
+   * servers that omit the final blank line still work.) A bare trailing CR is
+   * treated as the line ending it looks like.
    */
   flush(): SseEvent[] {
     const events: SseEvent[] = [];
     if (this.#buffer !== "") {
-      events.push(...this.#consumeLine(this.#buffer));
+      let line = this.#buffer;
+      if (line.endsWith("\r")) line = line.slice(0, -1);
+      events.push(...this.#consumeLine(line));
       this.#buffer = "";
     }
     events.push(...this.#dispatch());
@@ -71,9 +74,9 @@ export class SseParser {
   }
 
   #dispatch(): SseEvent[] {
-    if (this.#data.length === 0) return [];
     const data = this.#data.join("\n");
     this.#data = [];
+    if (data === "") return []; // per the WHATWG algorithm, an empty data buffer does not dispatch
     return [{ data }];
   }
 }

@@ -54,8 +54,16 @@ describe("SseParser", () => {
     expect(feedAll([`data: ${payload}\n\n`])).toEqual([{ data: payload }]);
   });
 
-  it("treats a bare `data` field as an empty value", () => {
-    expect(feedAll(["data\n\n"])).toEqual([{ data: "" }]);
+  it("does not dispatch for a bare `data` field (empty data buffer, per spec)", () => {
+    expect(feedAll(["data\n\n"])).toEqual([]);
+  });
+
+  it("does not dispatch an event for an empty data line between events", () => {
+    expect(feedAll(["data: a\n\ndata:\n\ndata: b\n\n"])).toEqual([{ data: "a" }, { data: "b" }]);
+  });
+
+  it("tolerates a trailing CR at end of stream", () => {
+    expect(feedAll(["data: [DONE]\r"])).toEqual([{ data: "[DONE]" }]);
   });
 
   it("handles chunks split mid-line", () => {
