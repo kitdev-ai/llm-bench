@@ -53,8 +53,8 @@ brackets.
 
 **S3. Measure correctly** [must]
 
-1. TTFT = time from request start to the first content token chunk (not the role-only chunk).
-2. Latency = request start to stream end. Decode tokens/s = `(completion_tokens - 1) / (t_last_token - t_first_token)`.
+1. TTFT = time from request start to the first _generated_ token chunk (reasoning or content; not the role-only chunk). TTFC — time to first content token — is recorded as a separate field. (Resolved 2026-12-13: reasoning models think before they speak; the headline TTFT counts reasoning tokens and TTFC marks the start of content, so reports can show both.)
+2. Latency = request start to stream end. Decode tokens/s = `(completion_tokens - 1) / (t_last_token - t_first_token)`; reasoning tokens count as generated tokens in the token timings and the decode rate (resolved 2026-12-13). The client keeps reasoning text separate from content text.
 3. Aggregate throughput = total completion tokens / wall time of the measured phase.
 4. Token counts come from `usage` (requests send `stream_options.include_usage: true`); if the server omits usage,
    count content chunks and mark the run `token_counts: "estimated"`.
