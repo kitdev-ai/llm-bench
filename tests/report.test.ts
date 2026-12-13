@@ -563,3 +563,73 @@ describe("run --out: writes are visible to the user", () => {
     expect(existsSync(join(dir, "report.html"))).toBe(true);
   });
 });
+
+describe("run price flags: the cost section (issue #7, PRD S5)", () => {
+  // The fake server reports prompt_tokens 5 and completion_tokens 4 per request;
+  // 2 measured requests give 10 input + 8 output tokens. At $3/$15 per 1M:
+  // total = (10*3 + 8*15)/1e6 = 0.00015; per request 0.000075; per 1M output 18.75.
+  it("adds cost to report.json with --price-input and --price-output", async () => {
+    const s = await server();
+    const dir = tempDir();
+    const { io } = fakeIo();
+    expect(
+      await runCommand(
+        {
+          baseUrl: s.baseUrl,
+          model: "fake-model",
+          requests: 2,
+          warmup: 0,
+          out: dir,
+          format: "json",
+          priceInput: 3,
+          priceOutput: 15,
+        },
+        io,
+      ),
+    ).toBe(0);
+    const report = JSON.parse(read(join(dir, "report.json"))) as { cost?: Record<string, unknown> };
+    expect(report.cost).toMatchObject({
+      basis: "estimate from the prices you entered",
+      prices: { input_per_1m_usd: 3, output_per_1m_usd: 15 },
+      total_output_tokens: 8,
+    });
+    expect(report.cost?.cost_per_request_usd).toBeCloseTo(0.000075, 12);
+    expect(report.cost?.cost_per_1m_output_tokens_usd).toBeCloseTo(18.75, 10);
+  });
+
+  it("has no cost key in report.json and no Cost section in md/html without price flags", async () => {
+    const s = await server();
+    const dir = tempDir();
+    const { io } = fakeIo();
+    expect(await runCommand({ baseUrl: s.baseUrl, model: "fake-model", requests: 1, warmup: 0, out: dir }, io)).toBe(0);
+    const report = JSON.parse(read(join(dir, "report.json"))) as Record<string, unknown>;
+    expect("cost" in report).toBe(false);
+    expect(read(join(dir, "report.md"))).not.toContain("## Cost");
+    expect(read(join(dir, "report.html"))).not.toContain("Cost");
+  });
+
+  it("prints a labelled cost line in human mode", async () => {
+    const s = await server();
+    const { io, out } = fakeIo();
+    expect(
+      await runCommand(
+        { baseUrl: s.baseUrl, model: "fake-model", requests: 2, warmup: 0, priceInput: 3, priceOutput: 15 },
+        io,
+      ),
+    ).toBe(0);
+    const stdout = out.join("");
+    expect(stdout).toContain("Cost");
+    expect(stdout).toContain("$0.000075");
+    expect(stdout).toContain("estimate from the prices you entered");
+  });
+
+  it("exits 1 with a one-line hint for a negative or non-numeric price", async () => {
+    const s = await server();
+    const { io, err } = fakeIo();
+    expect(await runCommand({ baseUrl: s.baseUrl, model: "fake-model", priceInput: -1 }, io)).toBe(1);
+    expect(err.join("").trim().split("\n")).toHaveLength(1);
+    expect(await runCommand({ baseUrl: s.baseUrl, model: "fake-model", priceOutput: Number.NaN }, io)).toBe(1);
+    expect(err.join("").trim().split("\n")).toHaveLength(2);
+    expect(s.stats().chatCompletions).toBe(0); // validated before any request
+  });
+});

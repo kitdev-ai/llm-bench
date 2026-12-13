@@ -61,6 +61,9 @@ export function buildProgram(): Command {
     .option("--out <dir>", "write report.json, report.md and report.html into this directory")
     .option("--format <list>", "comma-separated subset of json, md, html for --out (default: all three)")
     .option("--save-responses", "store prompt and response text in the report samples (off by default)")
+    .option("--price-input <usd>", "USD per 1M input tokens; adds a cost section (estimate)", numberValue)
+    .option("--price-output <usd>", "USD per 1M output tokens; adds a cost section (estimate)", numberValue)
+    .option("--price-per-hour <usd>", "USD per hour of hardware; adds a cost section (estimate)", numberValue)
     .option("--api-key-env <name>", "name of the env var holding the API key (default: OPENAI_API_KEY)")
     .action(async (opts: runCommand.RunOptions) => {
       process.exitCode = await runCommand.run(opts, processIo());

@@ -11,11 +11,13 @@ import { readFileSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
 import { resolveApiKey } from "../lib/auth.js";
 import { listModels, streamChat, type ChatMessage } from "../lib/client.js";
+import { computeCost } from "../lib/cost.js";
 import { LlmBenchError } from "../lib/errors.js";
+import { fmtUsd } from "../lib/format.js";
 import type { Io } from "../lib/io.js";
 import { measureFailure, measureRequest, summarize, type RunSummary, type Sample } from "../lib/metrics.js";
 import { NAME, VERSION } from "../lib/meta.js";
-import { buildReport, parseFormats, writeReports, type ReportConfig } from "../lib/report.js";
+import { buildReport, parseFormats, writeReports, type CostSection, type ReportConfig } from "../lib/report.js";
 
 export interface RunOptions {
   baseUrl?: string;
@@ -36,6 +38,12 @@ export interface RunOptions {
   format?: string;
   /** Store prompt and response text in the samples (PRD section 6); off by default. */
   saveResponses?: boolean;
+  /** USD per 1M input tokens (PRD S5.1). */
+  priceInput?: number;
+  /** USD per 1M output tokens (PRD S5.1). */
+  priceOutput?: number;
+  /** USD per hour of self-hosted hardware (PRD S5.2). */
+  pricePerHour?: number;
 }
 
 const DEFAULT_REQUESTS = 10;
@@ -70,6 +78,15 @@ export async function run(opts: RunOptions, io: Io): Promise<number> {
   if (opts.out !== undefined && opts.out === "") return flagError(io, "pass --out <dir>, e.g. --out ./bench");
   const formats = parseFormats(opts.format);
   if ("error" in formats) return flagError(io, formats.error);
+  for (const [flag, value] of [
+    ["--price-input", opts.priceInput],
+    ["--price-output", opts.priceOutput],
+    ["--price-per-hour", opts.pricePerHour],
+  ] as const) {
+    if (value !== undefined && (!Number.isFinite(value) || value < 0)) {
+      return flagError(io, `${flag} must be a number >= 0 (USD)`);
+    }
+  }
 
   const prompts = loadPrompts(opts, io);
   if (prompts === null) return 1; // loadPrompts already printed the one-line hint
@@ -158,12 +175,22 @@ export async function run(opts: RunOptions, io: Io): Promise<number> {
     timeout_seconds: timeoutS,
     prompt_source: prompts.source,
   };
-  const report = buildReport({ config, samples, summary, cost: null });
+  const cost = computeCost(
+    {
+      ...(opts.priceInput !== undefined ? { priceInput: opts.priceInput } : {}),
+      ...(opts.priceOutput !== undefined ? { priceOutput: opts.priceOutput } : {}),
+      ...(opts.pricePerHour !== undefined ? { pricePerHour: opts.pricePerHour } : {}),
+    },
+    samples,
+    summary,
+    phaseEnd - phaseStart,
+  );
+  const report = buildReport({ config, samples, summary, cost });
 
   if (opts.json === true) {
     io.stdout(`${JSON.stringify(report)}\n`);
   } else {
-    printHuman(io, summary);
+    printHuman(io, summary, cost);
   }
 
   if (opts.out !== undefined) {
@@ -279,8 +306,8 @@ function writeProgress(io: Io, done: number, ok: number, failed: number, total: 
   io.stderr(final ? `${line}\n` : line);
 }
 
-/** The human summary: PRD section 4. */
-function printHuman(io: Io, summary: RunSummary): void {
+/** The human summary: PRD section 4, plus the cost line when price flags were given (PRD S5). */
+function printHuman(io: Io, summary: RunSummary, cost: CostSection | null): void {
   io.stdout("\n");
   if (summary.ok > 0) {
     const {
@@ -300,11 +327,22 @@ function printHuman(io: Io, summary: RunSummary): void {
     const decodePart = decode !== null ? `${String(Math.round(decode.p50))} tok/s` : "n/a";
     const throughputPart = throughput !== null ? `${String(Math.round(throughput))} tok/s` : "n/a";
     io.stdout(`Decode${" ".repeat(3)}${decodePart} (p50)   Throughput ${throughputPart} (aggregate)\n`);
+    if (cost !== null) io.stdout(costLine(cost));
     if (summary.failed > 0) io.stdout(`${errorLine(summary)}\n`);
   } else {
     io.stdout(`Requests${" ".repeat(1)}${String(summary.ok)} ok / ${String(summary.failed)} failed\n`);
+    if (cost !== null) io.stdout(costLine(cost));
     io.stdout(`${errorLine(summary)}\n`);
   }
+}
+
+/** One labelled line: every cost figure says it is an estimate from the entered prices. */
+function costLine(cost: CostSection): string {
+  return (
+    `Cost${" ".repeat(3)}` +
+    `${fmtUsd(cost.cost_per_request_usd)} per request · ${fmtUsd(cost.cost_per_1m_output_tokens_usd)} per 1M output tokens` +
+    ` (estimate from the prices you entered)\n`
+  );
 }
 
 function errorLine(summary: RunSummary): string {
