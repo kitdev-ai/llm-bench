@@ -106,7 +106,7 @@ export async function streamChat(opts: StreamChatOptions): Promise<StreamChatRes
     if (!res.ok) {
       throw new HttpError(
         res.status,
-        redact(`POST ${url} returned ${res.status}${await errorDetail(res)}`, opts.apiKey),
+        redact(`POST ${url} returned ${res.status}${await errorDetail(res, opts.apiKey)}`, opts.apiKey),
       );
     }
     const contentType = res.headers.get("content-type") ?? "";
@@ -177,7 +177,10 @@ export async function listModels(opts: ListModelsOptions): Promise<string[]> {
     throw new LlmBenchError("network", `could not reach ${url}: ${describeError(err)}`);
   }
   if (!res.ok) {
-    throw new HttpError(res.status, redact(`GET ${url} returned ${res.status}${await errorDetail(res)}`, opts.apiKey));
+    throw new HttpError(
+      res.status,
+      redact(`GET ${url} returned ${res.status}${await errorDetail(res, opts.apiKey)}`, opts.apiKey),
+    );
   }
   let body: unknown;
   try {
@@ -228,7 +231,7 @@ function parseEvent(event: SseEvent, url: string, apiKey: string | undefined): P
   } catch {
     throw new LlmBenchError(
       "malformed_stream",
-      redact(`invalid JSON in stream from ${url}: ${snippet(event.data)}`, apiKey),
+      redact(`invalid JSON in stream from ${url}: ${snippet(redact(event.data, apiKey))}`, apiKey),
     );
   }
   const inBand = inBandStreamError(chunk, url, apiKey);
@@ -329,11 +332,15 @@ function redact(text: string, apiKey: string | undefined): string {
   return text.split(apiKey).join("[redacted]");
 }
 
-/** Short, single-line snippet of an error response body for diagnostics. */
-async function errorDetail(res: Response): Promise<string> {
+/**
+ * Short, single-line snippet of an error response body for diagnostics.
+ * Redaction runs on the FULL body before the cut, so a key crossing the
+ * 200-character boundary can never leak its prefix.
+ */
+async function errorDetail(res: Response, apiKey: string | undefined): Promise<string> {
   try {
-    const snippetText = snippet(await res.text());
-    return snippetText === "" ? "" : `: ${snippetText}`;
+    const safe = snippet(redact(await res.text(), apiKey));
+    return safe === "" ? "" : `: ${safe}`;
   } catch {
     return "";
   }

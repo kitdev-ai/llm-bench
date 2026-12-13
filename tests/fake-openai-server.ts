@@ -19,12 +19,16 @@ export interface FakeServerOptions {
   alwaysUnauthorized?: boolean;
   /** If set, every request fails with this HTTP status and a JSON error body. */
   failStatus?: number;
+  /** If set, 401 responses use this custom body instead of the default one. */
+  errorBody?: (authorization: string | undefined) => string;
   /** If true, GET /v1/models is not served (the path 404s). */
   noModels?: boolean;
   /** If true, the completion stream omits the usage chunk. */
   noUsage?: boolean;
   /** If set, the completion stream is malformed: "bad-json" sends unparseable data, "no-done" omits the terminator. */
   malformedStream?: "bad-json" | "no-done";
+  /** If true, the "bad-json" stream echoes the received `Authorization` header inside the unparseable data line. */
+  malformedEcho?: boolean;
   /** If set, the stream sends an in-band error chunk (vLLM/SGLang/OpenRouter style) after the first content token, then [DONE]. "legacy" uses the old `{"object":"error"}` shape. */
   streamError?: { message: string; code?: number; legacy?: boolean };
   /** If true, 401 error bodies echo the received `Authorization` header (worst case for key leaks). */
@@ -80,12 +84,17 @@ export async function startFakeOpenAiServer(opts: FakeServerOptions = {}): Promi
     }
     const authOk = opts.apiKey === undefined || req.headers.authorization === `Bearer ${opts.apiKey}`;
     if (!authOk || opts.alwaysUnauthorized === true) {
-      const errorBody: Record<string, unknown> = { error: { message: "missing or wrong API key" } };
-      if (opts.echoAuthorization === true && req.headers.authorization !== undefined) {
-        errorBody.echo = req.headers.authorization;
-      }
       res.writeHead(401, { "content-type": "application/json" });
-      res.end(JSON.stringify(errorBody));
+      const auth = typeof req.headers.authorization === "string" ? req.headers.authorization : undefined;
+      if (opts.errorBody !== undefined) {
+        res.end(opts.errorBody(auth));
+      } else {
+        const errorBody: Record<string, unknown> = { error: { message: "missing or wrong API key" } };
+        if (opts.echoAuthorization === true && auth !== undefined) {
+          errorBody.echo = auth;
+        }
+        res.end(JSON.stringify(errorBody));
+      }
     } else if (req.method === "GET" && req.url === "/v1/models" && opts.noModels !== true) {
       res.writeHead(200, { "content-type": "application/json" });
       res.end(JSON.stringify({ object: "list", data: [{ id: model, object: "model" }] }));
@@ -102,7 +111,12 @@ export async function startFakeOpenAiServer(opts: FakeServerOptions = {}): Promi
             })}\n\n`,
           );
         if (opts.malformedStream === "bad-json") {
-          res.write(`data: {"object": \n\n`);
+          const auth = typeof req.headers.authorization === "string" ? req.headers.authorization : undefined;
+          res.write(
+            opts.malformedEcho === true && auth !== undefined
+              ? `data: {"broken": "${"y".repeat(150)} auth: ${auth}\n\n`
+              : `data: {"object": \n\n`,
+          );
           res.end();
         } else {
           chunk({ role: "assistant" });

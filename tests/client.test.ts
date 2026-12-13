@@ -221,6 +221,21 @@ describe("streamChat", () => {
     expect(String((err as Error).message)).not.toContain("SENTINEL-KEY-9f3a");
     expect(String((err as Error).message)).toContain("[redacted]");
   });
+
+  it("redacts the API key before the snippet cut in malformed-stream errors", async () => {
+    const sentinel = "SENTINEL-KEY-0123456789abcdefghijklmnopqrstuvwxyz";
+    const s = await server({ malformedStream: "bad-json", malformedEcho: true });
+    const err = await streamChat({
+      baseUrl: s.baseUrl,
+      apiKey: sentinel,
+      model: "m",
+      messages: [...MESSAGES],
+    }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(LlmBenchError);
+    expect((err as LlmBenchError).kind).toBe("malformed_stream");
+    expect(String((err as Error).message)).not.toContain("SENTINEL");
+    expect(String((err as Error).message)).toContain("[redacted]");
+  });
 });
 
 describe("listModels", () => {
@@ -243,6 +258,19 @@ describe("listModels", () => {
     expect((err as HttpError).kind).toBe("http_4xx");
     expect((err as HttpError).status).toBe(401);
     expect((err as HttpError).hint).toContain("API key");
+  });
+
+  it("redacts the API key before the snippet cut, so a key crossing the 200-char boundary cannot leak", async () => {
+    // The key starts at ~char 183 of the body and runs past the 200-char snippet cut.
+    const sentinel = "SENTINEL-KEY-0123456789abcdefghijklmnopqrstuvwxyz";
+    const s = await server({
+      apiKey: "server-key",
+      errorBody: (auth) => JSON.stringify({ error: { message: `${"x".repeat(150)} got ${auth ?? "none"}` } }),
+    });
+    const err = await listModels({ baseUrl: s.baseUrl, apiKey: sentinel }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(HttpError);
+    expect(String((err as Error).message)).not.toContain("SENTINEL");
+    expect(String((err as Error).message)).toContain("[redacted]");
   });
 
   it("throws http_4xx with a --base-url hint for 404", async () => {
