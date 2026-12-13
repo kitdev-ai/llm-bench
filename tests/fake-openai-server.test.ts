@@ -13,6 +13,16 @@ describe("fake OpenAI-compatible server", () => {
     expect(await res.json()).toMatchObject({ data: [{ id: "fake-model" }] });
   });
 
+  it("lists exactly the ids given via the models option", async () => {
+    const s = await startFakeOpenAiServer({ models: ["alpha", "beta"] });
+    try {
+      const res = await fetch(`${s.baseUrl}/models`);
+      expect(await res.json()).toMatchObject({ data: [{ id: "alpha" }, { id: "beta" }] });
+    } finally {
+      await s.close();
+    }
+  });
+
   it("rejects a wrong key", async () => {
     const res = await fetch(`${server.baseUrl}/models`);
     expect(res.status).toBe(401);

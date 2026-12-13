@@ -5,7 +5,7 @@ export interface AboutOptions {
   json?: boolean;
 }
 
-/** Placeholder command until `run` exists: prints the name and pitch. */
+/** Root action (bare `llm-bench`): prints the name and pitch. */
 export function run(opts: AboutOptions, io: Io): number {
   if (opts.json) {
     io.stdout(JSON.stringify({ name: NAME, version: VERSION, description: PITCH }) + "\n");

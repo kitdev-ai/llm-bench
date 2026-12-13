@@ -3,6 +3,8 @@ import type { AddressInfo } from "node:net";
 
 export interface FakeServerOptions {
   model?: string;
+  /** If set, GET /v1/models lists exactly these ids (overrides the single `model`). */
+  models?: string[];
   /** Content chunks streamed per completion. */
   tokens?: string[];
   /** Reasoning (thinking) deltas streamed before content tokens; counted as generated tokens. */
@@ -152,8 +154,9 @@ export async function startFakeOpenAiServer(opts: FakeServerOptions = {}): Promi
         res.end(JSON.stringify(errorBody));
       }
     } else if (req.method === "GET" && req.url === "/v1/models" && opts.noModels !== true) {
+      const ids = opts.models ?? [model];
       res.writeHead(200, { "content-type": "application/json" });
-      res.end(JSON.stringify({ object: "list", data: [{ id: model, object: "model" }] }));
+      res.end(JSON.stringify({ object: "list", data: ids.map((id) => ({ id, object: "model" })) }));
     } else if (req.method === "POST" && req.url === "/v1/chat/completions") {
       chatCompletions += 1;
       inFlight += 1;
