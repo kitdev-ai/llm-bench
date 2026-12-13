@@ -33,6 +33,7 @@ Every check runs against the fake OpenAI-compatible server in `tests/` unless it
 brackets.
 
 **S1. Run a benchmark** [must]
+
 1. `llm-bench run --base-url http://localhost:8000/v1 --model m` sends 10 streamed chat requests (default),
    concurrency 1, 1 warmup request excluded from stats, and exits 0.
 2. Human output prints a summary table: requests ok/failed, TTFT p50/p95, latency p50/p95, decode tokens/s p50,
@@ -43,12 +44,14 @@ brackets.
 5. `--json` prints the full result JSON (S4 schema) to stdout and nothing else.
 
 **S2. Authenticate safely** [must]
+
 1. The API key is read from `OPENAI_API_KEY`, or from the env var named by `--api-key-env NAME`. There is no
    `--api-key` flag.
 2. The key never appears in stdout, stderr, reports or error messages (test: a run with a known key, grep all outputs).
 3. Works with no key (local servers that do not need one).
 
 **S3. Measure correctly** [must]
+
 1. TTFT = time from request start to the first content token chunk (not the role-only chunk).
 2. Latency = request start to stream end. Decode tokens/s = `(completion_tokens - 1) / (t_last_token - t_first_token)`.
 3. Aggregate throughput = total completion tokens / wall time of the measured phase.
@@ -59,6 +62,7 @@ brackets.
    from latency stats; the run exits 0 if at least one request succeeded, 1 if all failed.
 
 **S4. Reports** [must]
+
 1. `--out <dir>` writes `report.json`, `report.md` and `report.html`; `--format json,md,html` picks a subset.
 2. `report.json` has `schema_version: 1`, the run config (minus secrets), environment (tool version, Node version,
    OS), per-request samples, and the summary.
@@ -68,16 +72,19 @@ brackets.
 5. `llm-bench report <report.json> --format html,md --out <dir>` re-renders from a saved JSON.
 
 **S5. Cost** [should]
+
 1. `--price-input X --price-output Y` (USD per 1M tokens) adds cost per request and cost per 1M output tokens.
 2. `--price-per-hour H` (self-hosted hardware) adds cost per 1M output tokens = `H / (throughput * 3600) * 1e6`.
 3. Without price flags, reports have no cost section.
 
 **S6. Discover models** [should]
+
 1. `llm-bench models --base-url URL` lists `/v1/models` ids; `--json` prints them as JSON.
 2. If `--model` is omitted from `run` and the endpoint lists exactly one model, it is used; otherwise exit 1 with a
    hint to pass `--model`.
 
 **S7. Errors and help** [must]
+
 1. Bad flags, unreachable endpoint, 401/404 → exit 1 with a one-line hint (e.g. "check --base-url ends with /v1").
 2. Internal errors → exit 2. `--help` and `--version` work offline.
 
@@ -105,7 +112,7 @@ Progress goes to stderr (hidden when not a TTY or with `--json`). Commands: `run
 ## 6. Non-functional
 
 - Client overhead per streamed chunk under 1 ms; the tool must not be the bottleneck at concurrency 64.
-- Node >= 20. Runtime dependencies: `commander` only, unless a PR justifies another.
+- Node >= 22.12.0. Runtime dependencies: `commander` only, unless a PR justifies another.
 - Privacy: prompts and responses are kept only in `report.json` samples when `--save-responses` is set; default
   stores lengths only.
 
@@ -123,19 +130,19 @@ hand-written SVG to keep the HTML report dependency-free.
 
 ## 9. Milestones (v0.1)
 
-| # | Milestone | Stories |
-| --- | --- | --- |
-| M0 | Scaffold: CLI skeleton, CI, fake OpenAI server for tests | — |
-| M1 | Streaming client: SSE parsing, timing, usage, auth, errors, `models` | S2, S6, S7 (partial) |
-| M2 | `run` command: load generator (requests, concurrency, warmup, prompts, timeout) | S1 |
-| M3 | Metrics: TTFT, latency, decode tokens/s, throughput, percentiles, error classes | S3 |
-| M4 | Reports: JSON schema v1, Markdown, self-contained HTML, `report` re-render | S4 |
-| M5 | Cost per 1M tokens | S5 |
-| M6 | Release readiness: README, end-to-end test vs a real endpoint, `npm pack` check, CHANGELOG | S7 |
+| #   | Milestone                                                                                  | Stories              |
+| --- | ------------------------------------------------------------------------------------------ | -------------------- |
+| M0  | Scaffold: CLI skeleton, CI, fake OpenAI server for tests                                   | —                    |
+| M1  | Streaming client: SSE parsing, timing, usage, auth, errors, `models`                       | S2, S6, S7 (partial) |
+| M2  | `run` command: load generator (requests, concurrency, warmup, prompts, timeout)            | S1                   |
+| M3  | Metrics: TTFT, latency, decode tokens/s, throughput, percentiles, error classes            | S3                   |
+| M4  | Reports: JSON schema v1, Markdown, self-contained HTML, `report` re-render                 | S4                   |
+| M5  | Cost per 1M tokens                                                                         | S5                   |
+| M6  | Release readiness: README, end-to-end test vs a real endpoint, `npm pack` check, CHANGELOG | S7                   |
 
 ## 10. Open questions (for the human)
 
-1. License: MIT?
+1. License: MIT? — **Resolved 2026-12-13: MIT** (see `LICENSE`).
 2. Package name `llm-bench` unscoped, or scoped (`@kitdev-ai/llm-bench`)?
 3. Should v0.1 also support the legacy `/v1/completions` endpoint?
 4. Is storing response text opt-in (`--save-responses`) the right default?

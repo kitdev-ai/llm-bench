@@ -1,0 +1,53 @@
+{
+  "name": "llm-bench",
+  "version": "0.0.0",
+  "description": "Benchmark any OpenAI-compatible endpoint: tokens/s, TTFT, latency percentiles, cost; shareable Markdown/JSON/HTML report.",
+  "type": "module",
+  "license": "MIT",
+  "bin": {
+    "llm-bench": "dist/cli.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "packageManager": "pnpm@12.29.0",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kitdev-ai/llm-bench.git"
+  },
+  "keywords": [
+    "llm",
+    "benchmark",
+    "openai",
+    "tokens-per-second",
+    "latency",
+    "cli"
+  ],
+  "scripts": {
+    "dev": "tsup --watch",
+    "lint": "eslint . && prettier --check .",
+    "format": "prettier --write .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build": "tsup"
+  },
+  "dependencies": {
+    "commander": "^15.1.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^26.6.12",
+    "eslint": "^10.17.0",
+    "prettier": "^3.10.2",
+    "tsup": "^9.0.0",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.75.0",
+    "vitest": "^5.1.2"
+  }
+}

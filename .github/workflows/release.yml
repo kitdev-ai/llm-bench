@@ -1,0 +1,25 @@
+# Publishes to npm when a GitHub release is published (see playbooks/release.md in kitdev-ai/factory).
+# Prerelease -> dist-tag `next`; full release -> `latest`. Uses npm trusted publishing (OIDC): configure the
+# package's trusted publisher on npmjs.com (owned by the human) for this repo and workflow; no token is stored.
+name: release
+on:
+  release:
+    types: [published]
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: npm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+          registry-url: https://registry.npmjs.org
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: npm publish --provenance --access public --tag ${{ github.event.release.prerelease && 'next' || 'latest' }}
