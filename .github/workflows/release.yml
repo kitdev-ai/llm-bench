@@ -1,10 +1,11 @@
-# Publishes to npm when a GitHub release is published (see playbooks/release.md in kitdev-ai/factory).
-# Prerelease -> dist-tag `next`; full release -> `latest`. Uses npm trusted publishing (OIDC): configure the
-# package's trusted publisher on npmjs.com (owned by the human) for this repo and workflow; no token is stored.
+# Publishes to npm when a v* tag is pushed (see kitdev-ai/factory playbooks/release.md).
+# npm trusted publishing (OIDC): configure the package's trusted publisher on npmjs.com (owned by the human)
+# for this repo, workflow `release.yml` and the `npm` GitHub environment; no npm token secret is stored or read.
 name: release
 on:
-  release:
-    types: [published]
+  push:
+    tags:
+      - "v*"
 permissions:
   contents: read
   id-token: write
@@ -12,14 +13,16 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     environment: npm
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
-          node-version-file: .nvmrc
+          node-version: 24
           cache: pnpm
           registry-url: https://registry.npmjs.org
       - run: pnpm install --frozen-lockfile
+      - run: pnpm test
       - run: pnpm build
-      - run: npm publish --provenance --access public --tag ${{ github.event.release.prerelease && 'next' || 'latest' }}
+      - run: npm publish --provenance --access public
