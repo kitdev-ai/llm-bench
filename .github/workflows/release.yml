@@ -1,16 +1,26 @@
-# Publishes to npm when a v* tag is pushed (see kitdev-ai/factory playbooks/release.md).
-# npm trusted publishing (OIDC): configure the package's trusted publisher on npmjs.com (owned by the human)
-# for this repo, workflow `release.yml` and the `npm` GitHub environment; no npm token secret is stored or read.
+# Release flow (see kitdev-ai/factory playbooks/release.md).
+#
+# The npm account is pending 2FA, so the package is not on npm yet. A v* tag
+# push (or workflow_dispatch) builds the package, attaches the packed tarball
+# (llm-bench-<version>.tgz) to a GitHub release, and skips npm publishing
+# until the repository variable NPM_PUBLISH_ENABLED is set to 'true'; then
+# re-run the workflow run to publish.
+#
+# npm trusted publishing (OIDC): configure the package's trusted publisher on
+# npmjs.com (owned by the human) for this repo, workflow `release.yml` and the
+# `npm` GitHub environment; no npm token secret is stored or read.
 name: release
 on:
   push:
     tags:
       - "v*"
+  workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
   id-token: write
 jobs:
   publish:
+    name: publish
     runs-on: ubuntu-latest
     environment: npm
     timeout-minutes: 15
@@ -25,4 +35,29 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
       - run: pnpm build
-      - run: npm publish --provenance --access public
+      - name: Pack the CLI
+        run: npm pack
+      - name: Extract the changelog section for the release notes
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          awk -v heading="## [$version]" \
+            'index($0, heading) == 1 { found = 1; next } found && /^## \[/ { exit } found' \
+            CHANGELOG.md > release-notes.md
+          echo "--- release-notes.md ---"
+          cat release-notes.md
+      - name: Create the GitHub release with the tarball
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "Release $GITHUB_REF_NAME already exists; leaving it untouched."
+          else
+            gh release create "$GITHUB_REF_NAME" llm-bench-*.tgz \
+              --title "$GITHUB_REF_NAME" \
+              --notes-file release-notes.md
+          fi
+      - name: Publish to npm
+        if: vars.NPM_PUBLISH_ENABLED == 'true'
+        run: npm publish --provenance --access public

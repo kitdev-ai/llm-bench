@@ -24,7 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Install from GitHub; npm publication pending.
+- Install from the GitHub release tarball; npm publication pending.
 - Follow-ups from the M1 review (issue #11): root-level `--json` is honoured for `models` and `run` instead of being
   silently ignored; `models` gains `--timeout` (10 s default) so the timeout hint names a flag that exists; the 404
   hint suggests checking that the base URL ends in `/v1`; an unknown command or root-level unknown option prints a
