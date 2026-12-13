@@ -2,7 +2,7 @@
   "schema_version": 1,
   "generated_at": "2026-12-13T14:25:03.150Z",
   "config": {
-    "base_url": "http://127.0.0.1:8000/v1",
+    "base_url": "http://localhost:8000/v1",
     "model": "qwen4-35b",
     "requests": 20,
     "concurrency": 4,
