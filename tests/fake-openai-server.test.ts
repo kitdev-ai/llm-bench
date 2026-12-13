@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { startFakeOpenAiServer, type FakeServer } from "./fake-openai-server.js";
+import { createServer } from "node:http";
+import { listenReachable, startFakeOpenAiServer, type FakeServer } from "./fake-openai-server.js";
 
 describe("fake OpenAI-compatible server", () => {
   let server: FakeServer;
@@ -164,6 +165,47 @@ describe("fake server __stats endpoint", () => {
       await fetch(`${s.baseUrl}/__stats`);
       const stats = s.stats();
       expect(stats.requests).toHaveLength(0);
+    } finally {
+      await s.close();
+    }
+  });
+});
+
+describe("fake server port reachability (listenReachable)", () => {
+  it("re-binds on a fresh port when the first one is unusable", async () => {
+    const server = createServer();
+    const probed: string[] = [];
+    let calls = 0;
+    const probe = async (baseUrl: string): Promise<boolean> => {
+      calls += 1;
+      probed.push(baseUrl);
+      return calls >= 2; // first port "unusable" (e.g. a blocked "bad port"), second accepted
+    };
+    await listenReachable(server, probe, 5);
+    expect(calls).toBe(2);
+    expect(probed[0]).not.toBe(probed[1]); // rebound to a different port
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  });
+
+  it("gives up after maxAttempts when no port is usable", async () => {
+    const server = createServer();
+    let calls = 0;
+    const probe = async (): Promise<boolean> => {
+      calls += 1;
+      return false;
+    };
+    await expect(listenReachable(server, probe, 3)).rejects.toThrow(/could not bind/);
+    expect(calls).toBe(3);
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  });
+
+  it("starts every fake server on a port fetch can reach", async () => {
+    // Regression guard for the "bad port" flake: the fixture's own startup probe
+    // must leave us with a baseUrl that a real fetch succeeds against.
+    const s = await startFakeOpenAiServer();
+    try {
+      const res = await fetch(`${s.baseUrl}/__stats`);
+      expect(res.ok).toBe(true);
     } finally {
       await s.close();
     }

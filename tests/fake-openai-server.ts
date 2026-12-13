@@ -79,6 +79,69 @@ export interface FakeServer {
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
+ * Bind the server to a loopback port that `fetch` can actually reach.
+ *
+ * Hardened Node builds refuse to connect to a set of well-known service ports
+ * (they fail with "bad port"), and `listen(0)` can be handed one of those at
+ * random. We probe the bound port through `/v1/__stats` — which never records
+ * itself and answers even in black-hole / forced-failure modes — and re-bind on
+ * a fresh port when the probe cannot connect, so tests and acceptance checks
+ * never flake on an unlucky port assignment.
+ */
+/**
+ * Bind `server` to a port the probe accepts, re-binding (on a fresh random
+ * port) while it does not. Exported for tests: the probe is injectable so the
+ * re-bind path can be exercised without waiting for an unlucky port.
+ */
+export async function listenReachable(
+  server: Server,
+  probe: (baseUrl: string) => Promise<boolean> = portUsable,
+  maxAttempts = 6,
+): Promise<void> {
+  for (let attempt = 1; ; attempt++) {
+    await listenOnce(server);
+    const { port } = server.address() as AddressInfo;
+    if (await probe(`http://127.0.0.1:${String(port)}/v1`)) return;
+    if (attempt >= maxAttempts) {
+      throw new Error("fake server could not bind a port that fetch can reach");
+    }
+    await closeOnce(server);
+  }
+}
+
+function listenOnce(server: Server): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    function onListening(): void {
+      server.removeListener("error", onError);
+      resolve();
+    }
+    function onError(err: Error): void {
+      server.removeListener("listening", onListening);
+      reject(err);
+    }
+    server.once("listening", onListening);
+    server.once("error", onError);
+    server.listen(0, "127.0.0.1");
+  });
+}
+
+function closeOnce(server: Server): Promise<void> {
+  return new Promise((resolve) => {
+    server.close(() => resolve());
+  });
+}
+
+/** True when `fetch` can complete a request to the port (any HTTP response counts). */
+async function portUsable(baseUrl: string): Promise<boolean> {
+  try {
+    const res = await fetch(`${baseUrl}/__stats`, { signal: AbortSignal.timeout(2000) });
+    return res.ok;
+  } catch {
+    return false; // "bad port" or a connection error: this port is unusable for fetch
+  }
+}
+
+/**
  * Minimal OpenAI-compatible server for tests: GET /v1/models and streamed
  * POST /v1/chat/completions. Also serves GET /v1/__stats (in-flight counters
  * and the recorded request log, API key stripped) so concurrency caps and
@@ -262,7 +325,7 @@ export async function startFakeOpenAiServer(opts: FakeServerOptions = {}): Promi
     }
   };
 
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  await listenReachable(server);
   const { port } = server.address() as AddressInfo;
   return {
     baseUrl: `http://127.0.0.1:${String(port)}/v1`,
