@@ -353,6 +353,34 @@ describe("llm-bench report: re-render from a saved report.json (PRD S4.5)", () =
     expect(err.join("")).toContain("schema_version");
   });
 
+  it("exits 1 with a clear one-line 'invalid report.json' message for malformed samples, before writing anything", async () => {
+    const dir = tempDir();
+    const craftedPath = join(dir, "crafted.json");
+    const badSamplesList: unknown[][] = [[null], [5], ["x"], [[]], [{ ok: true }, null]];
+    for (const badSamples of badSamplesList) {
+      writeFileSync(
+        craftedPath,
+        JSON.stringify({
+          schema_version: 1,
+          generated_at: "2026-12-13T00:00:00.000Z",
+          config: {},
+          environment: {},
+          samples: badSamples,
+          summary: {},
+        }),
+      );
+      const outDir = join(dir, "out");
+      const { io, err } = fakeIo();
+      expect(await reportCommand(craftedPath, { out: outDir }, io)).toBe(1);
+      const text = err.join("");
+      expect(text.trim().split("\n")).toHaveLength(1); // one line, no stack trace
+      expect(text).toContain("invalid report.json");
+      expect(text).toMatch(new RegExp(`samples\\[${String(badSamples.length - 1)}\\]`)); // names the offending index
+      expect(text).not.toContain("cannot write"); // the cause is the document, not the output
+      expect(existsSync(outDir)).toBe(false); // fails before any format is written
+    }
+  });
+
   it("exits 1 for an unknown --format token and a missing --out", async () => {
     const { saved } = await withSavedReport();
     const { io, err } = fakeIo();

@@ -120,6 +120,18 @@ export function parseReport(text: string): { ok: true; report: ReportJson } | { 
     }
   }
   if (!Array.isArray(rec.samples)) return { ok: false, error: 'missing "samples" array' };
+  // Every sample must be a JSON object: the renderers read properties off each
+  // entry, so a null/number/string/array entry would throw mid-render (after
+  // some formats were already written) instead of failing here with a clear one-line reason.
+  for (let i = 0; i < rec.samples.length; i++) {
+    const entry = rec.samples[i];
+    if (entry === null || typeof entry !== "object" || Array.isArray(entry)) {
+      return {
+        ok: false,
+        error: `invalid report.json: samples[${String(i)}] is not an object; each entry must be a JSON object`,
+      };
+    }
+  }
   return { ok: true, report: parsed as ReportJson };
 }
 
