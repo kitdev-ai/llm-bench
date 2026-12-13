@@ -21,3 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   controls whether prompt and response text are stored (off by default).
 - Cost: `--price-input` / `--price-output` (USD per 1M tokens) and `--price-per-hour` (USD per hour of hardware) add
   an estimated cost-per-1M-tokens section to the report.
+
+### Changed
+
+- Follow-ups from the M1 review (issue #11): root-level `--json` is honoured for `models` and `run` instead of being
+  silently ignored; `models` gains `--timeout` (10 s default) so the timeout hint names a flag that exists; the 404
+  hint suggests checking that the base URL ends in `/v1`; an unknown command or root-level unknown option prints a
+  one-line message listing the available commands.
+- A streamed chunk carrying both reasoning and content keeps both fragments (one timestamp per chunk), and token
+  counts from generated chunks include reasoning tokens, aligned with the decode-rate definition (PRD S3.2, S3.4).
