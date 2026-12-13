@@ -1,0 +1,5 @@
+# Orca runs scripts.setup in every new worktree before the agent starts (after the user trusts this file).
+scripts:
+  setup: |
+    corepack enable
+    pnpm install --frozen-lockfile
