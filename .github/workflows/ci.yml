@@ -29,4 +29,9 @@ jobs:
         run: |
           pnpm pack --pack-destination "$RUNNER_TEMP"
           npm install -g "$RUNNER_TEMP"/*.tgz
-          llm-bench --version
+          version="$(node -p "require('./package.json').version")"
+          output="$(llm-bench --version)"
+          echo "llm-bench --version -> ${output:-<empty>}"
+          test -n "$output"
+          test "$output" = "$version"
+          llm-bench models --help > /dev/null

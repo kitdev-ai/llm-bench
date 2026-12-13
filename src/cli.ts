@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { Command } from "commander";
 import * as about from "./commands/about.js";
@@ -33,8 +34,20 @@ export function buildProgram(): Command {
   return program;
 }
 
-// Run only when executed directly (never when imported by tests).
-if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
+// Run only when executed directly (never when imported by tests). Compare the
+// realpath: a global npm install invokes the bin through a symlink, so
+// process.argv[1] is the link while import.meta.url is the real file.
+function isDirectInvocation(): boolean {
+  const invoked = process.argv[1];
+  if (invoked === undefined) return false;
+  try {
+    return import.meta.url === pathToFileURL(realpathSync(invoked)).href;
+  } catch {
+    return false;
+  }
+}
+
+if (isDirectInvocation()) {
   buildProgram()
     .parseAsync()
     .catch((err: unknown) => {
