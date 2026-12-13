@@ -112,7 +112,7 @@ Progress goes to stderr (hidden when not a TTY or with `--json`). Commands: `run
 ## 6. Non-functional
 
 - Client overhead per streamed chunk under 1 ms; the tool must not be the bottleneck at concurrency 64.
-- Node >= 20. Runtime dependencies: `commander` only, unless a PR justifies another.
+- Node >= 22.12.0. Runtime dependencies: `commander` only, unless a PR justifies another.
 - Privacy: prompts and responses are kept only in `report.json` samples when `--save-responses` is set; default
   stores lengths only.
 
