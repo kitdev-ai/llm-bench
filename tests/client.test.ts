@@ -81,6 +81,13 @@ describe("streamChat", () => {
     expect(result.usage).toBeNull();
   });
 
+  it("captures usage sent on a content chunk, not only a separate final chunk", async () => {
+    const s = await server({ usageOnContent: true });
+    const result = await streamChat({ baseUrl: s.baseUrl, model: "m", messages: [...MESSAGES] });
+    expect(result.text).toBe("Hello, world!");
+    expect(result.usage).toEqual({ prompt_tokens: 5, completion_tokens: 4, total_tokens: 9 });
+  });
+
   it("records reasoning deltas as generated tokens, separate from content", async () => {
     const s = await server({ reasoningTokens: ["think ", "more"], tokens: ["answer"], ttftMs: 5, interTokenMs: 5 });
     const result = await streamChat({ baseUrl: s.baseUrl, model: "m", messages: [...MESSAGES] });

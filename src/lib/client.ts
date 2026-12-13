@@ -202,7 +202,7 @@ export async function listModels(opts: ListModelsOptions): Promise<string[]> {
 
 type ParsedEvent =
   | { kind: "done" }
-  | { kind: "token"; tokenKind: "content" | "reasoning"; text: string }
+  | { kind: "token"; tokenKind: "content" | "reasoning"; text: string; usage?: Usage }
   | { kind: "usage"; usage: Usage }
   | { kind: "ignored" };
 
@@ -219,6 +219,7 @@ function consumeEvents(events: SseEvent[], acc: Accumulator, url: string, apiKey
       } else {
         acc.reasoningParts.push(parsed.text);
       }
+      if (parsed.usage !== undefined) acc.usage = parsed.usage;
     } else if (parsed.kind === "usage") acc.usage = parsed.usage;
   }
 }
@@ -237,8 +238,11 @@ function parseEvent(event: SseEvent, url: string, apiKey: string | undefined): P
   const inBand = inBandStreamError(chunk, url, apiKey);
   if (inBand !== null) throw inBand;
   const token = extractToken(chunk);
-  if (token !== null) return { kind: "token", tokenKind: token.kind, text: token.text };
-  const usage = extractUsage(chunk);
+  const usage = extractUsage(chunk); // some providers put usage on a content chunk
+  if (token !== null) {
+    const base = { kind: "token" as const, tokenKind: token.kind, text: token.text };
+    return usage !== null ? { ...base, usage } : base;
+  }
   if (usage !== null) return { kind: "usage", usage };
   return { kind: "ignored" }; // role-only chunk, or anything else we do not measure
 }

@@ -25,6 +25,8 @@ export interface FakeServerOptions {
   noModels?: boolean;
   /** If true, the completion stream omits the usage chunk. */
   noUsage?: boolean;
+  /** If true, usage rides on the last content chunk (with finish_reason) instead of a separate final chunk. */
+  usageOnContent?: boolean;
   /** If set, the completion stream is malformed: "bad-json" sends unparseable data, "no-done" omits the terminator. */
   malformedStream?: "bad-json" | "no-done";
   /** If true, the "bad-json" stream echoes the received `Authorization` header inside the unparseable data line. */
@@ -153,13 +155,25 @@ export async function startFakeOpenAiServer(opts: FakeServerOptions = {}): Promi
           }
           for (const [i, token] of tokens.entries()) {
             if (i > 0) await sleep(opts.interTokenMs ?? 0);
-            chunk({ content: token });
+            const last = i === tokens.length - 1;
+            if (opts.usageOnContent === true && last) {
+              const completionTokens = tokens.length + reasoning.length;
+              chunk(
+                { content: token },
+                {
+                  finish_reason: "stop",
+                  usage: { prompt_tokens: 5, completion_tokens: completionTokens, total_tokens: 5 + completionTokens },
+                },
+              );
+            } else {
+              chunk({ content: token });
+            }
           }
           if (opts.malformedStream === "no-done") {
             res.end();
             return;
           }
-          if (opts.noUsage !== true) {
+          if (opts.noUsage !== true && opts.usageOnContent !== true) {
             const completionTokens = tokens.length + (opts.reasoningTokens?.length ?? 0);
             res.write(
               `data: ${JSON.stringify({
