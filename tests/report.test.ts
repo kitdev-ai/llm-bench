@@ -353,6 +353,34 @@ describe("llm-bench report: re-render from a saved report.json (PRD S4.5)", () =
     expect(err.join("")).toContain("schema_version");
   });
 
+  it("exits 1 with a clear one-line 'invalid report.json' message for malformed samples, before writing anything", async () => {
+    const dir = tempDir();
+    const craftedPath = join(dir, "crafted.json");
+    const badSamplesList: unknown[][] = [[null], [5], ["x"], [[]], [{ ok: true }, null]];
+    for (const badSamples of badSamplesList) {
+      writeFileSync(
+        craftedPath,
+        JSON.stringify({
+          schema_version: 1,
+          generated_at: "2026-12-13T00:00:00.000Z",
+          config: {},
+          environment: {},
+          samples: badSamples,
+          summary: {},
+        }),
+      );
+      const outDir = join(dir, "out");
+      const { io, err } = fakeIo();
+      expect(await reportCommand(craftedPath, { out: outDir }, io)).toBe(1);
+      const text = err.join("");
+      expect(text.trim().split("\n")).toHaveLength(1); // one line, no stack trace
+      expect(text).toContain("invalid report.json");
+      expect(text).toMatch(new RegExp(`samples\\[${String(badSamples.length - 1)}\\]`)); // names the offending index
+      expect(text).not.toContain("cannot write"); // the cause is the document, not the output
+      expect(existsSync(outDir)).toBe(false); // fails before any format is written
+    }
+  });
+
   it("exits 1 for an unknown --format token and a missing --out", async () => {
     const { saved } = await withSavedReport();
     const { io, err } = fakeIo();
@@ -360,6 +388,104 @@ describe("llm-bench report: re-render from a saved report.json (PRD S4.5)", () =
     expect(err.join("").trim().split("\n")).toHaveLength(1);
     expect(await reportCommand(join(saved, "report.json"), { format: "md" }, io)).toBe(1);
     expect(err.join("")).toContain("--out");
+  });
+});
+
+describe("re-render: a crafted report.json cannot inject script (#13 review)", () => {
+  const BAD = "<script>alert(1)</script>";
+  const BAD_ATTR = '"><script>alert(2)</script>';
+
+  /** A schema-valid report whose numeric and string fields all carry "<script>" payloads. */
+  function craftedReportJson(): string {
+    return JSON.stringify({
+      schema_version: 1,
+      generated_at: BAD,
+      config: {
+        base_url: BAD,
+        model: BAD,
+        requests: BAD,
+        concurrency: BAD_ATTR,
+        warmup: BAD,
+        max_tokens: BAD,
+        timeout_seconds: BAD,
+        prompt_source: BAD,
+      },
+      environment: { tool_version: BAD, node: BAD, os: BAD, arch: BAD },
+      samples: [
+        {
+          ok: true,
+          ttft_ms: BAD,
+          ttfc_ms: BAD,
+          latency_ms: BAD,
+          completion_tokens: BAD,
+          prompt_tokens: BAD,
+          decode_tokens_per_sec: BAD,
+          token_counts: BAD,
+        },
+        { ok: false, error_kind: BAD, error_message: BAD },
+      ],
+      summary: {
+        requests: BAD,
+        ok: BAD,
+        failed: 1,
+        token_counts: BAD,
+        ttft_ms: { p50: BAD, p90: BAD, p95: BAD, p99: BAD },
+        ttfc_ms: null,
+        latency_ms: { p50: 1.5, p90: BAD, p95: BAD, p99: BAD },
+        decode_tokens_per_sec: BAD,
+        throughput_tokens_per_sec: BAD,
+        errors: { [BAD]: BAD },
+      },
+      cost: {
+        basis: "estimate from the prices you entered",
+        prices: { input_per_1m_usd: BAD, output_per_1m_usd: 2, per_hour_usd: BAD },
+        total_output_tokens: BAD,
+        cost_per_request_usd: BAD,
+        cost_per_1m_output_tokens_usd: BAD,
+      },
+    });
+  }
+
+  it("parses the crafted document (it is valid JSON with schema_version 1)", () => {
+    expect(parseReport(craftedReportJson()).ok).toBe(true);
+  });
+
+  it("renders HTML with no <script> anywhere: strings escaped, non-finite numbers n/a", () => {
+    const parsed = parseReport(craftedReportJson());
+    if (!parsed.ok) throw new Error("crafted report should parse");
+    const html = renderHtml(parsed.report);
+    expect(html.toLowerCase()).not.toContain("<script");
+    // The string payloads survive as escaped display text, not as markup.
+    expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
+    // Numeric fields that are not finite numbers render "n/a"; finite ones still render.
+    expect(html).toContain("n/a");
+    expect(html).toContain(">1.5<"); // the one finite percentile (latency p50) survives
+    expect(html).toContain("$2"); // the one finite price (output_per_1m_usd) survives
+    // The report is still a usable document: footer and tables intact.
+    expect(html).toContain("kitdev.ai");
+    expect(html).toContain("<table>");
+  });
+
+  it("renders Markdown with no raw <script> and n/a for non-finite numbers", () => {
+    const parsed = parseReport(craftedReportJson());
+    if (!parsed.ok) throw new Error("crafted report should parse");
+    const md = renderMarkdown(parsed.report);
+    expect(md).not.toContain("<script");
+    expect(md).toContain("n/a");
+    expect(md).toContain("kitdev.ai");
+  });
+
+  it("the report command re-renders the crafted document to disk without script", async () => {
+    const dir = tempDir();
+    const crafted = join(dir, "crafted.json");
+    writeFileSync(crafted, craftedReportJson());
+    const outDir = join(dir, "out");
+    const { io } = fakeIo();
+    expect(await reportCommand(crafted, { out: outDir }, io)).toBe(0);
+    const html = read(join(outDir, "report.html"));
+    expect(html.toLowerCase()).not.toContain("<script");
+    const md = read(join(outDir, "report.md"));
+    expect(md).not.toContain("<script");
   });
 });
 

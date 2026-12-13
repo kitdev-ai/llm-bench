@@ -1,9 +1,30 @@
 {
   "name": "llm-bench",
-  "version": "0.0.0",
-  "description": "Benchmark any OpenAI-compatible endpoint: tokens/s, TTFT, latency percentiles, cost; shareable Markdown/JSON/HTML report.",
+  "version": "0.1.0",
+  "description": "Open-source CLI from kitdev.ai that benchmarks any OpenAI-compatible LLM endpoint (vLLM, SGLang, Ollama, LiteLLM, hosted APIs): TTFT, tokens/s, latency percentiles, cost per 1M tokens, shareable reports.",
   "type": "module",
   "license": "MIT",
+  "author": "kitdev.ai",
+  "homepage": "https://kitdev.ai/tools/llm-bench/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kitdev-ai/llm-bench.git"
+  },
+  "bugs": {
+    "url": "https://github.com/kitdev-ai/llm-bench/issues"
+  },
+  "keywords": [
+    "llm",
+    "benchmark",
+    "llm-benchmark",
+    "openai-compatible",
+    "vllm",
+    "inference",
+    "self-hosted",
+    "latency",
+    "tokens-per-second",
+    "cli"
+  ],
   "bin": {
     "llm-bench": "dist/cli.js"
   },
@@ -15,20 +36,9 @@
   },
   "packageManager": "pnpm@12.29.0",
   "publishConfig": {
-    "access": "public"
+    "access": "public",
+    "provenance": true
   },
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/kitdev-ai/llm-bench.git"
-  },
-  "keywords": [
-    "llm",
-    "benchmark",
-    "openai",
-    "tokens-per-second",
-    "latency",
-    "cli"
-  ],
   "scripts": {
     "dev": "tsup --watch",
     "lint": "eslint . && prettier --check .",

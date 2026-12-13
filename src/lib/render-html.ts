@@ -5,20 +5,38 @@
  * every user- or server-controlled string is HTML-escaped before interpolation.
  */
 import type { CostSection, ReportJson } from "./report.js";
+import { errorEntries } from "./report.js";
 import type { Sample } from "./metrics.js";
 import { FOOTER_LINK_URL, FOOTER_TOOLS_URL, LOGO_SVG } from "./brand.js";
-import { fmtAxis, fmtNum, fmtUsd } from "./format.js";
+import { fmtAxis, fmtNum, fmtUsd, numText, toFiniteNumber } from "./format.js";
 
 const COST_LABEL = "estimate from the prices you entered";
 
+/**
+ * A numeric field from (possibly crafted) input JSON, in a mono cell: coerced
+ * with Number()/Number.isFinite by numText, "n/a" when not a finite number.
+ */
+function numCell(value: unknown): string {
+  return `<span class="mono">${numText(value)}</span>`;
+}
+
+/** A string field from (possibly crafted) input JSON: String() then HTML-escape; missing values render empty. */
+function strCell(value: unknown): string {
+  return escapeHtml(value === null || value === undefined ? "" : String(value));
+}
+
 export function renderHtml(report: ReportJson): string {
   const { config, environment, summary, samples } = report;
-  const latencies = samples.flatMap((s) => (s.ok ? [s.latency_ms] : []));
+  // Charts consume coerced, finite numbers only: crafted input drops out.
+  const latencies = samples.flatMap((s) => {
+    const ms = s.ok ? toFiniteNumber(s.latency_ms) : null;
+    return ms === null ? [] : [ms];
+  });
   const body = [
     header(config, environment, report),
     section("Config", configTable(config)),
     section("Summary", summaryTable(summary)),
-    report.cost !== undefined ? section("Cost", costTable(report.cost)) : "",
+    report.cost !== undefined && report.cost !== null ? section("Cost", costTable(report.cost)) : "",
     section("Percentiles", percentileTable(summary)),
     summary.failed > 0 ? section("Errors", errorTable(summary)) : "",
     section("Latency distribution (ms)", histogram(latencies)),
@@ -33,7 +51,7 @@ export function renderHtml(report: ReportJson): string {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>llm-bench report — ${escapeHtml(config.model)}</title>
+<title>llm-bench report — ${strCell(config.model)}</title>
 <style>
 ${CSS}
 </style>
@@ -58,29 +76,23 @@ function section(title: string, content: string): string {
 function header(config: ReportJson["config"], environment: ReportJson["environment"], report: ReportJson): string {
   return `<header>
 <h1>llm-bench report</h1>
-<p class="meta">model <code>${escapeHtml(config.model)}</code> · endpoint <code>${escapeHtml(config.base_url)}</code></p>
-<p class="meta">generated <span class="mono">${escapeHtml(report.generated_at)}</span> · llm-bench ${escapeHtml(environment.tool_version)} · node ${escapeHtml(environment.node)} · ${escapeHtml(environment.os)} ${escapeHtml(environment.arch)}</p>
+<p class="meta">model <code>${strCell(config.model)}</code> · endpoint <code>${strCell(config.base_url)}</code></p>
+<p class="meta">generated <span class="mono">${strCell(report.generated_at)}</span> · llm-bench ${strCell(environment.tool_version)} · node ${strCell(environment.node)} · ${strCell(environment.os)} ${strCell(environment.arch)}</p>
 </header>`;
 }
 
 function configTable(config: ReportJson["config"]): string {
   const rows: Array<[string, string]> = [
-    ["base_url", config.base_url],
-    ["model", config.model],
-    ["requests", String(config.requests)],
-    ["concurrency", String(config.concurrency)],
-    ["warmup", String(config.warmup)],
-    ["max_tokens", String(config.max_tokens)],
-    ["timeout_seconds", String(config.timeout_seconds)],
-    ["prompt_source", config.prompt_source],
+    ["base_url", strCell(config.base_url)],
+    ["model", strCell(config.model)],
+    ["requests", numCell(config.requests)],
+    ["concurrency", numCell(config.concurrency)],
+    ["warmup", numCell(config.warmup)],
+    ["max_tokens", numCell(config.max_tokens)],
+    ["timeout_seconds", numCell(config.timeout_seconds)],
+    ["prompt_source", strCell(config.prompt_source)],
   ];
-  return table(
-    ["setting", "value"],
-    rows.map(([key, value]) => [
-      key,
-      isNumericText(value) ? `<span class="mono">${escapeHtml(value)}</span>` : escapeHtml(value),
-    ]),
-  );
+  return table(["setting", "value"], rows);
 }
 
 function summaryTable(summary: ReportJson["summary"]): string {
@@ -88,10 +100,10 @@ function summaryTable(summary: ReportJson["summary"]): string {
     ["requests", "ok", "failed", "token_counts", "throughput (tokens/s)"],
     [
       [
-        `<span class="mono">${String(summary.requests)}</span>`,
-        `<span class="mono">${String(summary.ok)}</span>`,
-        `<span class="mono">${String(summary.failed)}</span>`,
-        escapeHtml(summary.token_counts),
+        numCell(summary.requests),
+        numCell(summary.ok),
+        numCell(summary.failed),
+        strCell(summary.token_counts),
         `<span class="mono">${fmtNum(summary.throughput_tokens_per_sec)}</span>`,
       ],
     ],
@@ -99,10 +111,12 @@ function summaryTable(summary: ReportJson["summary"]): string {
 }
 
 function percentileTable(summary: ReportJson["summary"]): string {
-  const row = (label: string, p: { p50: number; p90: number; p95: number; p99: number } | null): string[] =>
-    p === null
+  const row = (label: string, p: unknown): string[] => {
+    const percentiles = p !== null && typeof p === "object" ? (p as Record<string, unknown>) : null;
+    return percentiles === null
       ? [label, "n/a", "n/a", "n/a", "n/a"]
-      : [label, ...[p.p50, p.p90, p.p95, p.p99].map((v) => `<span class="mono">${fmtNum(v)}</span>`)];
+      : [label, ...["p50", "p90", "p95", "p99"].map((key) => `<span class="mono">${fmtNum(percentiles[key])}</span>`)];
+  };
   return table(
     ["metric", "p50", "p90", "p95", "p99"],
     [
@@ -117,10 +131,7 @@ function percentileTable(summary: ReportJson["summary"]): string {
 function errorTable(summary: ReportJson["summary"]): string {
   return table(
     ["error kind", "count"],
-    Object.entries(summary.errors).map(([kind, count]) => [
-      escapeHtml(kind),
-      `<span class="mono">${String(count)}</span>`,
-    ]),
+    errorEntries(summary.errors).map(([kind, count]) => [strCell(kind), numCell(count)]),
   );
 }
 
@@ -128,21 +139,22 @@ function costTable(cost: CostSection): string {
   const rows: string[][] = [
     ["Cost per request", usdCell(cost.cost_per_request_usd), COST_LABEL],
     ["Cost per 1M output tokens", usdCell(cost.cost_per_1m_output_tokens_usd), COST_LABEL],
-    ["Prices", escapeHtml(pricesText(cost.prices)), ""],
-    ["Total output tokens", `<span class="mono">${String(cost.total_output_tokens)}</span>`, ""],
+    ["Prices", strCell(pricesText(cost.prices)), ""],
+    ["Total output tokens", numCell(cost.total_output_tokens), ""],
   ];
   return `<p class="basis">All figures are ${COST_LABEL}.</p>\n${table(["figure", "value", "basis"], rows)}`;
 }
 
-function usdCell(value: number | null): string {
+function usdCell(value: unknown): string {
   return `<span class="mono">${fmtUsd(value)}</span>`;
 }
 
-function pricesText(prices: CostSection["prices"]): string {
+function pricesText(prices: unknown): string {
+  const p = prices !== null && typeof prices === "object" ? (prices as CostSection["prices"]) : {};
   const parts: string[] = [];
-  if (prices.input_per_1m_usd !== undefined) parts.push(`${fmtUsd(prices.input_per_1m_usd)} per 1M input tokens`);
-  if (prices.output_per_1m_usd !== undefined) parts.push(`${fmtUsd(prices.output_per_1m_usd)} per 1M output tokens`);
-  if (prices.per_hour_usd !== undefined) parts.push(`${fmtUsd(prices.per_hour_usd)} per hour`);
+  if (p.input_per_1m_usd !== undefined) parts.push(`${fmtUsd(p.input_per_1m_usd)} per 1M input tokens`);
+  if (p.output_per_1m_usd !== undefined) parts.push(`${fmtUsd(p.output_per_1m_usd)} per 1M output tokens`);
+  if (p.per_hour_usd !== undefined) parts.push(`${fmtUsd(p.per_hour_usd)} per hour`);
   return parts.join(", ");
 }
 
@@ -156,13 +168,13 @@ function samplesTable(samples: Sample[]): string {
         `<span class="mono">${fmtNum(sample.ttft_ms)}</span>`,
         `<span class="mono">${fmtNum(sample.ttfc_ms)}</span>`,
         `<span class="mono">${fmtNum(sample.latency_ms)}</span>`,
-        `<span class="mono">${String(sample.completion_tokens)}</span>`,
-        `<span class="mono">${sample.prompt_tokens === null ? "n/a" : String(sample.prompt_tokens)}</span>`,
+        numCell(sample.completion_tokens),
+        numCell(sample.prompt_tokens),
         `<span class="mono">${fmtNum(sample.decode_tokens_per_sec)}</span>`,
         "",
       ];
     }
-    return [n, "failed", "", "", "", "", "", "", escapeHtml(`${sample.error_kind}: ${sample.error_message}`)];
+    return [n, "failed", "", "", "", "", "", "", strCell(`${sample.error_kind}: ${sample.error_message}`)];
   });
   return table(
     [
@@ -254,11 +266,12 @@ ${xLabels}
 </svg>`;
 }
 
-/** One dot per successful request with a TTFT, in request order. */
+/** One dot per successful request with a finite TTFT, in request order; crafted values drop out. */
 function ttftChart(samples: Sample[]): string {
-  const points = samples.flatMap((sample, index) =>
-    sample.ok && sample.ttft_ms !== null ? [{ request: index + 1, ttft: sample.ttft_ms }] : [],
-  );
+  const points = samples.flatMap((sample, index) => {
+    const ttft = sample.ok ? toFiniteNumber(sample.ttft_ms) : null;
+    return ttft === null ? [] : [{ request: index + 1, ttft }];
+  });
   if (points.length === 0) return emptyChart();
   const yMax = niceCeil(Math.max(...points.map((p) => p.ttft)));
   const pw = plotWidth();
@@ -318,10 +331,6 @@ function niceCeil(value: number): number {
 
 function round(value: number): string {
   return String(Math.round(value * 100) / 100);
-}
-
-function isNumericText(value: string): boolean {
-  return /^[0-9.]+$/.test(value);
 }
 
 function escapeHtml(text: string): string {

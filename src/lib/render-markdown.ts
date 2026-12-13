@@ -5,19 +5,20 @@
  * were given (PRD S5.3), and every cost figure carries its estimate label.
  */
 import type { CostSection, ReportJson } from "./report.js";
+import { errorEntries } from "./report.js";
 import { footerMarkdown } from "./brand.js";
-import { fmtNum, fmtUsd } from "./format.js";
+import { fmtNum, fmtUsd, numText } from "./format.js";
 
 export function renderMarkdown(report: ReportJson): string {
   const { config, environment, summary, samples } = report;
   const lines: string[] = [];
   lines.push("# llm-bench report");
   lines.push("");
-  lines.push(`- **Model:** \`${config.model}\``);
-  lines.push(`- **Endpoint:** \`${config.base_url}\``);
-  lines.push(`- **Generated:** ${report.generated_at}`);
+  lines.push(`- **Model:** \`${escapeCell(config.model)}\``);
+  lines.push(`- **Endpoint:** \`${escapeCell(config.base_url)}\``);
+  lines.push(`- **Generated:** ${escapeCell(report.generated_at)}`);
   lines.push(
-    `- **Tool:** llm-bench ${environment.tool_version} (node ${environment.node}, ${environment.os} ${environment.arch})`,
+    `- **Tool:** llm-bench ${escapeCell(environment.tool_version)} (node ${escapeCell(environment.node)}, ${escapeCell(environment.os)} ${escapeCell(environment.arch)})`,
   );
   lines.push("");
 
@@ -27,11 +28,11 @@ export function renderMarkdown(report: ReportJson): string {
   lines.push("| --- | --- |");
   lines.push(`| base_url | \`${escapeCell(config.base_url)}\` |`);
   lines.push(`| model | \`${escapeCell(config.model)}\` |`);
-  lines.push(`| requests | ${String(config.requests)} |`);
-  lines.push(`| concurrency | ${String(config.concurrency)} |`);
-  lines.push(`| warmup | ${String(config.warmup)} |`);
-  lines.push(`| max_tokens | ${String(config.max_tokens)} |`);
-  lines.push(`| timeout_seconds | ${String(config.timeout_seconds)} |`);
+  lines.push(`| requests | ${numText(config.requests)} |`);
+  lines.push(`| concurrency | ${numText(config.concurrency)} |`);
+  lines.push(`| warmup | ${numText(config.warmup)} |`);
+  lines.push(`| max_tokens | ${numText(config.max_tokens)} |`);
+  lines.push(`| timeout_seconds | ${numText(config.timeout_seconds)} |`);
   lines.push(`| prompt_source | ${escapeCell(config.prompt_source)} |`);
   lines.push("");
 
@@ -40,11 +41,11 @@ export function renderMarkdown(report: ReportJson): string {
   lines.push("| requests | ok | failed | token_counts | throughput (tokens/s) |");
   lines.push("| --- | --- | --- | --- | --- |");
   lines.push(
-    `| ${String(summary.requests)} | ${String(summary.ok)} | ${String(summary.failed)} | ${escapeCell(summary.token_counts)} | ${fmtNum(summary.throughput_tokens_per_sec)} |`,
+    `| ${numText(summary.requests)} | ${numText(summary.ok)} | ${numText(summary.failed)} | ${escapeCell(summary.token_counts)} | ${fmtNum(summary.throughput_tokens_per_sec)} |`,
   );
   lines.push("");
 
-  if (report.cost !== undefined) lines.push(...costLines(report.cost));
+  if (report.cost !== undefined && report.cost !== null) lines.push(...costLines(report.cost));
 
   lines.push("## Percentiles");
   lines.push("");
@@ -56,13 +57,13 @@ export function renderMarkdown(report: ReportJson): string {
   lines.push(percentileRow("decode (tokens/s)", summary.decode_tokens_per_sec));
   lines.push("");
 
-  const errorKinds = Object.entries(summary.errors);
+  const errorKinds = errorEntries(summary.errors);
   if (errorKinds.length > 0) {
     lines.push("## Errors");
     lines.push("");
     lines.push("| error kind | count |");
     lines.push("| --- | --- |");
-    for (const [kind, count] of errorKinds) lines.push(`| ${escapeCell(kind)} | ${String(count)} |`);
+    for (const [kind, count] of errorKinds) lines.push(`| ${escapeCell(kind)} | ${numText(count)} |`);
     lines.push("");
   }
 
@@ -77,7 +78,7 @@ export function renderMarkdown(report: ReportJson): string {
     if (sample.ok) {
       lines.push(
         `| ${n} | ok | ${fmtNum(sample.ttft_ms)} | ${fmtNum(sample.ttfc_ms)} | ${fmtNum(sample.latency_ms)} | ` +
-          `${String(sample.completion_tokens)} | ${sample.prompt_tokens === null ? "n/a" : String(sample.prompt_tokens)} | ` +
+          `${numText(sample.completion_tokens)} | ${numText(sample.prompt_tokens)} | ` +
           `${fmtNum(sample.decode_tokens_per_sec)} | |`,
       );
     } else {
@@ -105,27 +106,37 @@ function costLines(cost: CostSection): string[] {
   lines.push(`| Cost per request | ${fmtUsd(cost.cost_per_request_usd)} (${COST_LABEL}) |`);
   lines.push(`| Cost per 1M output tokens | ${fmtUsd(cost.cost_per_1m_output_tokens_usd)} (${COST_LABEL}) |`);
   lines.push(`| Prices | ${escapeCell(pricesText(cost.prices))} |`);
-  lines.push(`| Total output tokens | ${String(cost.total_output_tokens)} |`);
+  lines.push(`| Total output tokens | ${numText(cost.total_output_tokens)} |`);
   lines.push("");
   return lines;
 }
 
 export const COST_LABEL = "estimate from the prices you entered";
 
-function pricesText(prices: CostSection["prices"]): string {
+function pricesText(prices: unknown): string {
+  const p = prices !== null && typeof prices === "object" ? (prices as CostSection["prices"]) : {};
   const parts: string[] = [];
-  if (prices.input_per_1m_usd !== undefined) parts.push(`${fmtUsd(prices.input_per_1m_usd)} per 1M input tokens`);
-  if (prices.output_per_1m_usd !== undefined) parts.push(`${fmtUsd(prices.output_per_1m_usd)} per 1M output tokens`);
-  if (prices.per_hour_usd !== undefined) parts.push(`${fmtUsd(prices.per_hour_usd)} per hour`);
+  if (p.input_per_1m_usd !== undefined) parts.push(`${fmtUsd(p.input_per_1m_usd)} per 1M input tokens`);
+  if (p.output_per_1m_usd !== undefined) parts.push(`${fmtUsd(p.output_per_1m_usd)} per 1M output tokens`);
+  if (p.per_hour_usd !== undefined) parts.push(`${fmtUsd(p.per_hour_usd)} per hour`);
   return parts.join(", ");
 }
 
-function percentileRow(label: string, p: { p50: number; p90: number; p95: number; p99: number } | null): string {
-  if (p === null) return `| ${label} | n/a | n/a | n/a | n/a |`;
-  return `| ${label} | ${fmtNum(p.p50)} | ${fmtNum(p.p90)} | ${fmtNum(p.p95)} | ${fmtNum(p.p99)} |`;
+function percentileRow(label: string, p: unknown): string {
+  const percentiles = p !== null && typeof p === "object" ? (p as Record<string, unknown>) : null;
+  if (percentiles === null) return `| ${label} | n/a | n/a | n/a | n/a |`;
+  return `| ${label} | ${fmtNum(percentiles.p50)} | ${fmtNum(percentiles.p90)} | ${fmtNum(percentiles.p95)} | ${fmtNum(percentiles.p99)} |`;
 }
 
-/** Keep one table row on one line and escape the pipe character. */
-function escapeCell(text: string): string {
-  return text.replace(/\s+/g, " ").replace(/\|/g, "\\|").trim();
+/**
+ * Keep one table row on one line; escape the pipe character and angle
+ * brackets so crafted strings can never contribute markup to the document.
+ */
+function escapeCell(text: unknown): string {
+  return (text === null || text === undefined ? "" : String(text))
+    .replace(/\s+/g, " ")
+    .replace(/\|/g, "\\|")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .trim();
 }
