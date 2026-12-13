@@ -57,7 +57,7 @@ brackets.
 2. Latency = request start to stream end. Decode tokens/s = `(completion_tokens - 1) / (t_last_token - t_first_token)`; reasoning tokens count as generated tokens in the token timings and the decode rate (resolved 2026-12-13). The client keeps reasoning text separate from content text.
 3. Aggregate throughput = total completion tokens / wall time of the measured phase.
 4. Token counts come from `usage` (requests send `stream_options.include_usage: true`); if the server omits usage,
-   count content chunks and mark the run `token_counts: "estimated"`.
+   count generated chunks — reasoning and content alike, per S3.2 — and mark the run `token_counts: "estimated"`.
 5. Percentiles use linear interpolation; unit tests pin values for known inputs.
 6. Failed requests (HTTP error, timeout `--timeout`, malformed stream) are counted with their error class and excluded
    from latency stats; the run exits 0 if at least one request succeeded, 1 if all failed.

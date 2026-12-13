@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { run } from "../src/commands/models.js";
+import { DEFAULT_MODELS_TIMEOUT_MS, run } from "../src/commands/models.js";
 import type { Io } from "../src/lib/io.js";
 import { startFakeOpenAiServer, type FakeServer } from "./fake-openai-server.js";
 
@@ -138,5 +138,29 @@ describe("models command", () => {
     expect(await run({ baseUrl: s.baseUrl, apiKeyEnv: "MY_KEY", json: true }, io)).toBe(1);
     expect(out.join("")).not.toContain(SENTINEL);
     expect(err.join("")).not.toContain(SENTINEL);
+  });
+});
+
+describe("models timeout (issue #11)", () => {
+  it("exposes a --timeout flag and honours it against a black-hole endpoint", async () => {
+    const s = await server({ blackHole: true });
+    const { io, err } = fakeIo();
+    const started = Date.now();
+    expect(await run({ baseUrl: s.baseUrl, timeout: 1 }, io)).toBe(1);
+    expect(Date.now() - started).toBeLessThan(5_000); // the flag works; no 10 s wait
+    const stderr = err.join("");
+    expect(stderr).toContain("--timeout"); // the hint names a flag that now exists
+    expect(stderr.trim().split("\n")).toHaveLength(1);
+  });
+
+  it("defaults to a 10 s timeout, not the old 60 s", () => {
+    expect(DEFAULT_MODELS_TIMEOUT_MS).toBe(10_000);
+  });
+
+  it("exits 1 with a one-line hint for a non-positive --timeout", async () => {
+    const { io, err } = fakeIo();
+    expect(await run({ baseUrl: "http://127.0.0.1:1/v1", timeout: 0 }, io)).toBe(1);
+    expect(err.join("")).toContain("--timeout");
+    expect(err.join("").trim().split("\n")).toHaveLength(1);
   });
 });

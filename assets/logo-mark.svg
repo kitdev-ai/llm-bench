@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-label="Kitdev">
+  <title>Kitdev</title>
+  <!-- Mark only: the "K" on a transparent background, for use on any surface.
+       Favicon-exact geometry (32-box scaled x16); brand gradient stroke so it
+       stays recognisable off the tile. -->
+  <defs>
+    <linearGradient id="kdMark" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#7C3AED"/>
+      <stop offset="100%" stop-color="#4F46E5"/>
+    </linearGradient>
+  </defs>
+  <g stroke="url(#kdMark)" stroke-width="41.6" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M176 136 V376"/>
+    <path d="M344 136 L201.6 256 L344 376"/>
+  </g>
+</svg>

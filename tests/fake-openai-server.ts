@@ -9,6 +9,11 @@ export interface FakeServerOptions {
   tokens?: string[];
   /** Reasoning (thinking) deltas streamed before content tokens; counted as generated tokens. */
   reasoningTokens?: string[];
+  /**
+   * If set, one chunk carries both a reasoning delta and a content delta (the
+   * vLLM `</think>` transition); streamed before the regular tokens.
+   */
+  mixedChunk?: { reasoning: string; content: string };
   /** Delta field carrying reasoning: "reasoning" (DeepSeek, factory endpoint) or "reasoning_content" (vLLM). */
   reasoningField?: "reasoning" | "reasoning_content";
   /** Delay before the first content chunk, ms. */
@@ -256,6 +261,10 @@ export async function startFakeOpenAiServer(opts: FakeServerOptions = {}): Promi
         } else {
           chunk({ role: "assistant" });
           await sleep(opts.ttftMs ?? 0);
+          if (opts.mixedChunk !== undefined) {
+            const reasoningField = opts.reasoningField ?? "reasoning";
+            chunk({ [reasoningField]: opts.mixedChunk.reasoning, content: opts.mixedChunk.content });
+          }
           if (opts.streamError !== undefined) {
             const first = tokens[0];
             if (first !== undefined) chunk({ content: first });

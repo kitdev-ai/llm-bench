@@ -47,7 +47,10 @@ describe("errors", () => {
   });
 
   it("hints at --base-url for 404", () => {
-    expect(new HttpError(404, "x").hint).toContain("--base-url");
+    const hint = new HttpError(404, "x").hint;
+    expect(hint).toContain("--base-url");
+    // issue #11: the 404 hint suggests checking that the base URL ends in /v1.
+    expect(hint).toContain("ends in /v1");
   });
 
   it("gives 5xx its own hint, not the 4xx one", () => {

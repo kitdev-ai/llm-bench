@@ -12,7 +12,8 @@ const DEFAULT_HINTS: Record<ErrorKind, string> = {
 /** One-line hint for a status code; used as the default for {@link HttpError}. */
 export function hintForStatus(status: number): string {
   if (status === 401 || status === 403) return "check the API key (OPENAI_API_KEY or --api-key-env NAME)";
-  if (status === 404) return "check --base-url ends with /v1";
+  // issue #11: name the /v1 suffix explicitly — the most common 404 cause.
+  if (status === 404) return "check that --base-url ends in /v1 (e.g. http://localhost:8000/v1)";
   return status >= 500 ? DEFAULT_HINTS.http_5xx : DEFAULT_HINTS.http_4xx;
 }
 
