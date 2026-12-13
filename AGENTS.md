@@ -33,4 +33,12 @@ OpenCode workers implement, a Claude worker reviews (factory `policies/agent-rou
 - Unit and integration tests use the fake OpenAI-compatible server in `tests/`; they never hit the network.
 - For manual checks, an OpenAI-compatible model serves at `http://localhost:8000/v1` on the factory machine. It
   requires an API key: pass it through an env var (`OPENAI_API_KEY` or `--api-key-env`), never on the command line or
-  in a file you commit. Ask the owner bot where the key is kept. Never paste it into PRs or logs.
+  in a file you commit. The key's location is documented under Local testing below. Never paste it into PRs, issues
+  or logs.
+
+## Local testing
+
+- An OpenAI-compatible model serves at `http://127.0.0.1:8000/v1` on the factory machine.
+- Its API key lives in `~/.config/opencode/opencode.json` under `provider.local-qwen4.options`. Read it at runtime
+  into an environment variable (`OPENAI_API_KEY`, or the variable named by `--api-key-env`); never on the command
+  line. Never print the key, commit it, or paste it into PRs, issues or logs.
