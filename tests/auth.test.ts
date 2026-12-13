@@ -29,4 +29,14 @@ describe("resolveApiKey", () => {
     const result = resolveApiKey({ MY_KEY: "" }, "MY_KEY");
     expect(result.ok).toBe(false);
   });
+
+  it("never echoes the --api-key-env value when it is not a variable name", () => {
+    // An easy slip: passing the key itself instead of a variable name.
+    const result = resolveApiKey({}, "SENTINEL-KEY-7b2c");
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.message).not.toContain("SENTINEL");
+      expect(result.message).toContain("environment variable name");
+    }
+  });
 });

@@ -107,6 +107,15 @@ describe("models command", () => {
     expect(err.join("")).toContain("server");
   });
 
+  it("never prints the value passed to --api-key-env when it is not a variable name", async () => {
+    // Auth is resolved before any request, so the unreachable URL is never touched.
+    const { io, out, err } = fakeIo();
+    expect(await run({ baseUrl: "http://127.0.0.1:1/v1", apiKeyEnv: SENTINEL }, io)).toBe(1);
+    expect(out.join("")).toBe("");
+    expect(err.join("")).not.toContain(SENTINEL);
+    expect(err.join("")).toContain("environment variable name");
+  });
+
   it("never prints the API key on success", async () => {
     const s = await server({ apiKey: SENTINEL });
     const { io, out, err } = fakeIo({ OPENAI_API_KEY: SENTINEL });
