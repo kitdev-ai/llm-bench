@@ -5,6 +5,10 @@ export interface FakeServerOptions {
   model?: string;
   /** Content chunks streamed per completion. */
   tokens?: string[];
+  /** Reasoning (thinking) deltas streamed before content tokens; counted as generated tokens. */
+  reasoningTokens?: string[];
+  /** Delta field carrying reasoning: "reasoning" (DeepSeek, factory endpoint) or "reasoning_content" (vLLM). */
+  reasoningField?: "reasoning" | "reasoning_content";
   /** Delay before the first content chunk, ms. */
   ttftMs?: number;
   /** Delay between content chunks, ms. */
@@ -127,6 +131,12 @@ export async function startFakeOpenAiServer(opts: FakeServerOptions = {}): Promi
             res.end("data: [DONE]\n\n");
             return;
           }
+          const reasoning = opts.reasoningTokens ?? [];
+          const reasoningField = opts.reasoningField ?? "reasoning";
+          for (const r of reasoning) {
+            chunk({ [reasoningField]: r });
+            await sleep(opts.interTokenMs ?? 0);
+          }
           for (const [i, token] of tokens.entries()) {
             if (i > 0) await sleep(opts.interTokenMs ?? 0);
             chunk({ content: token });
@@ -136,12 +146,13 @@ export async function startFakeOpenAiServer(opts: FakeServerOptions = {}): Promi
             return;
           }
           if (opts.noUsage !== true) {
+            const completionTokens = tokens.length + (opts.reasoningTokens?.length ?? 0);
             res.write(
               `data: ${JSON.stringify({
                 object: "chat.completion.chunk",
                 model,
                 choices: [],
-                usage: { prompt_tokens: 5, completion_tokens: tokens.length, total_tokens: 5 + tokens.length },
+                usage: { prompt_tokens: 5, completion_tokens: completionTokens, total_tokens: 5 + completionTokens },
               })}\n\n`,
             );
           }

@@ -81,6 +81,31 @@ describe("streamChat", () => {
     expect(result.usage).toBeNull();
   });
 
+  it("records reasoning deltas as generated tokens, separate from content", async () => {
+    const s = await server({ reasoningTokens: ["think ", "more"], tokens: ["answer"], ttftMs: 5, interTokenMs: 5 });
+    const result = await streamChat({ baseUrl: s.baseUrl, model: "m", messages: [...MESSAGES] });
+    expect(result.text).toBe("answer");
+    expect(result.reasoningText).toBe("think more");
+    expect(result.timings.tokens.map((t) => t.kind)).toEqual(["reasoning", "reasoning", "content"]);
+    expect(result.timings.tokens.map((t) => t.text)).toEqual(["think ", "more", "answer"]);
+    // firstTokenMs = first generated token of any kind (TTFT); firstContentMs = TTFC.
+    expect(result.timings.firstTokenMs).toBe(result.timings.tokens[0]?.ms);
+    expect(result.timings.firstContentMs).toBe(result.timings.tokens[2]?.ms);
+    expect(result.timings.firstTokenMs ?? Number.POSITIVE_INFINITY).toBeLessThanOrEqual(
+      result.timings.firstContentMs ?? Number.NEGATIVE_INFINITY,
+    );
+    // usage counts reasoning tokens as generated
+    expect(result.usage?.completion_tokens).toBe(3);
+  });
+
+  it("accepts the delta.reasoning_content spelling (vLLM/DeepSeek)", async () => {
+    const s = await server({ reasoningTokens: ["hmm"], reasoningField: "reasoning_content", tokens: ["ok"] });
+    const result = await streamChat({ baseUrl: s.baseUrl, model: "m", messages: [...MESSAGES] });
+    expect(result.reasoningText).toBe("hmm");
+    expect(result.text).toBe("ok");
+    expect(result.timings.tokens.map((t) => t.kind)).toEqual(["reasoning", "content"]);
+  });
+
   it("streams slowly without losing tokens or order", async () => {
     const s = await server({ tokens: ["a", "b", "c"], ttftMs: 40, interTokenMs: 25 });
     const start = performance.now();

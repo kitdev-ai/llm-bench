@@ -17,8 +17,10 @@ export interface Usage {
   total_tokens?: number;
 }
 
-/** One content token and the `performance.now()` timestamp (ms) at which it arrived. */
+/** One generated token and the `performance.now()` timestamp (ms) at which it arrived. */
 export interface TokenTiming {
+  /** "content" for answer text, "reasoning" for thinking deltas (reasoning_content/reasoning). */
+  kind: "content" | "reasoning";
   text: string;
   ms: number;
 }
@@ -26,14 +28,23 @@ export interface TokenTiming {
 /** Per-request timings; all values are `performance.now()` timestamps in ms. */
 export interface StreamTimings {
   startMs: number;
-  /** Time of the first content token (TTFT); null when the stream produced none. */
+  /**
+   * Time of the first generated token, reasoning or content (TTFT per PRD S3.1);
+   * null when the stream generated nothing.
+   */
   firstTokenMs: number | null;
+  /** Time of the first content token (TTFC); null when no content token arrived. */
+  firstContentMs: number | null;
+  /** Every generated token in arrival order, reasoning and content alike. */
   tokens: TokenTiming[];
   endMs: number;
 }
 
 export interface StreamChatResult {
+  /** Content text only; reasoning text is kept separate in {@link reasoningText}. */
   text: string;
+  /** Reasoning (thinking) text, separate from {@link text}. */
+  reasoningText: string;
   /** Server-reported usage, or null when the server sends none. */
   usage: Usage | null;
   timings: StreamTimings;
@@ -59,6 +70,8 @@ export interface ListModelsOptions {
 interface Accumulator {
   tokens: TokenTiming[];
   textParts: string[];
+  reasoningParts: string[];
+  firstContentMs: number | null;
   usage: Usage | null;
   sawDone: boolean;
 }
@@ -106,7 +119,14 @@ export async function streamChat(opts: StreamChatOptions): Promise<StreamChatRes
     if (res.body === null) {
       throw new LlmBenchError("malformed_stream", `POST ${url} returned an empty body`);
     }
-    const acc: Accumulator = { tokens: [], textParts: [], usage: null, sawDone: false };
+    const acc: Accumulator = {
+      tokens: [],
+      textParts: [],
+      reasoningParts: [],
+      firstContentMs: null,
+      usage: null,
+      sawDone: false,
+    };
     const parser = new SseParser();
     const reader = res.body.getReader();
     try {
@@ -128,10 +148,12 @@ export async function streamChat(opts: StreamChatOptions): Promise<StreamChatRes
     }
     return {
       text: acc.textParts.join(""),
+      reasoningText: acc.reasoningParts.join(""),
       usage: acc.usage,
       timings: {
         startMs,
         firstTokenMs: acc.tokens[0]?.ms ?? null,
+        firstContentMs: acc.firstContentMs,
         tokens: acc.tokens,
         endMs: performance.now(),
       },
@@ -176,15 +198,24 @@ export async function listModels(opts: ListModelsOptions): Promise<string[]> {
 }
 
 type ParsedEvent =
-  { kind: "done" } | { kind: "token"; text: string } | { kind: "usage"; usage: Usage } | { kind: "ignored" };
+  | { kind: "done" }
+  | { kind: "token"; tokenKind: "content" | "reasoning"; text: string }
+  | { kind: "usage"; usage: Usage }
+  | { kind: "ignored" };
 
 function consumeEvents(events: SseEvent[], acc: Accumulator, url: string, apiKey: string | undefined): void {
   for (const event of events) {
     const parsed = parseEvent(event, url, apiKey);
     if (parsed.kind === "done") acc.sawDone = true;
     else if (parsed.kind === "token") {
-      acc.tokens.push({ text: parsed.text, ms: performance.now() });
-      acc.textParts.push(parsed.text);
+      const ms = performance.now();
+      acc.tokens.push({ kind: parsed.tokenKind, text: parsed.text, ms });
+      if (parsed.tokenKind === "content") {
+        acc.textParts.push(parsed.text);
+        if (acc.firstContentMs === null) acc.firstContentMs = ms;
+      } else {
+        acc.reasoningParts.push(parsed.text);
+      }
     } else if (parsed.kind === "usage") acc.usage = parsed.usage;
   }
 }
@@ -202,8 +233,8 @@ function parseEvent(event: SseEvent, url: string, apiKey: string | undefined): P
   }
   const inBand = inBandStreamError(chunk, url, apiKey);
   if (inBand !== null) throw inBand;
-  const content = extractContent(chunk);
-  if (content !== null) return { kind: "token", text: content };
+  const token = extractToken(chunk);
+  if (token !== null) return { kind: "token", tokenKind: token.kind, text: token.text };
   const usage = extractUsage(chunk);
   if (usage !== null) return { kind: "usage", usage };
   return { kind: "ignored" }; // role-only chunk, or anything else we do not measure
@@ -241,11 +272,25 @@ function inBandStreamError(chunk: unknown, url: string, apiKey: string | undefin
   return new LlmBenchError("malformed_stream", `stream error from ${url}: ${detail}`);
 }
 
-function extractContent(chunk: unknown): string | null {
+/**
+ * The generated token of a chunk, if any. Content wins over reasoning when a
+ * chunk carries both (providers do not do this; it keeps one token per chunk).
+ * Reasoning arrives as `delta.reasoning_content` (vLLM, DeepSeek) or
+ * `delta.reasoning` (the factory endpoint).
+ */
+function extractToken(chunk: unknown): { kind: "content" | "reasoning"; text: string } | null {
   const choices = asRecord(chunk)?.choices;
   if (!Array.isArray(choices) || choices.length === 0) return null;
-  const content = asRecord(asRecord(choices[0] as unknown)?.delta)?.content;
-  return typeof content === "string" && content !== "" ? content : null;
+  const delta = asRecord(asRecord(choices[0] as unknown)?.delta);
+  if (delta === null) return null;
+  const content = delta.content;
+  if (typeof content === "string" && content !== "") return { kind: "content", text: content };
+  const reasoningContent = delta.reasoning_content;
+  const reasoning = delta.reasoning;
+  if (typeof reasoningContent === "string" && reasoningContent !== "")
+    return { kind: "reasoning", text: reasoningContent };
+  if (typeof reasoning === "string" && reasoning !== "") return { kind: "reasoning", text: reasoning };
+  return null;
 }
 
 function extractUsage(chunk: unknown): Usage | null {
