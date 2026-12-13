@@ -59,6 +59,7 @@ llm-bench models --base-url http://localhost:11434/v1 --json
 | ---------------------- | ---------------- | ------------------------------------------------------------- |
 | `--base-url <url>`     | —                | endpoint base URL, e.g. `http://localhost:8000/v1` (required) |
 | `--json`               | off              | print the ids as JSON                                         |
+| `--timeout <seconds>`  | 10               | per-request timeout in seconds                                |
 | `--api-key-env <name>` | `OPENAI_API_KEY` | name of the env var holding the API key                       |
 
 ### `run`
@@ -110,9 +111,11 @@ Definitions, exactly as measured:
 - **Decode tokens/s** — `(completion_tokens - 1) / (t_last_token - t_first_token)`. Reasoning tokens count as
   generated tokens in the token timings and the decode rate.
 - **Aggregate throughput** — total completion tokens / wall time of the measured phase.
-- **Percentiles** — p50, p90, p95, p99 over TTFT, latency and decode rate, computed with linear interpolation.
+- **Percentiles** — p50, p90, p95, p99 over TTFT, TTFC, latency and decode rate, computed with linear
+  interpolation.
 - **Token counts** — taken from the server's `usage` field (requests send `stream_options.include_usage: true`).
-  If the server omits usage, content chunks are counted and the run is marked `token_counts: "estimated"`.
+  If the server omits usage, generated chunks are counted — reasoning and content alike — and the run is marked
+  `token_counts: "estimated"`.
 - **Failures** — failed requests (HTTP error, timeout, malformed stream) are counted with their error class and
   excluded from latency stats. A run exits 0 if at least one request succeeded, 1 if all failed.
 
