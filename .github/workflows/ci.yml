@@ -38,3 +38,26 @@ jobs:
           extensionless="$(node dist/cli --version)"
           test "$extensionless" = "$version"
           llm-bench models --help > /dev/null
+  e2e:
+    name: e2e (acceptance.sh against the packaged CLI)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: Pack and install the packaged CLI
+        run: |
+          pnpm pack --pack-destination "$RUNNER_TEMP"
+          npm install -g "$RUNNER_TEMP"/*.tgz
+          llm-bench --version
+      - name: Acceptance checks against the packaged CLI
+        run: ./scripts/acceptance.sh
+        env:
+          LLM_BENCH: llm-bench
+          REPO_ROOT: ${{ github.workspace }}

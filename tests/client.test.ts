@@ -115,6 +115,20 @@ describe("streamChat", () => {
     expect(result.timings.tokens.map((t) => t.kind)).toEqual(["reasoning", "content"]);
   });
 
+  it("keeps both fragments when one chunk carries reasoning and content (issue #11)", async () => {
+    // vLLM's reasoning parser can emit both at the </think> transition; the
+    // reasoning fragment must not be dropped.
+    const s = await server({ mixedChunk: { reasoning: "thinking…", content: "A" }, tokens: ["B"] });
+    const result = await streamChat({ baseUrl: s.baseUrl, model: "m", messages: [...MESSAGES] });
+    expect(result.reasoningText).toBe("thinking…");
+    expect(result.text).toBe("AB");
+    // One token entry per fragment; the mixed chunk's two fragments share a timestamp.
+    expect(result.timings.tokens.map((t) => t.kind)).toEqual(["reasoning", "content", "content"]);
+    expect(result.timings.tokens[0]?.ms).toBe(result.timings.tokens[1]?.ms);
+    expect(result.timings.firstTokenMs).toBe(result.timings.tokens[0]?.ms);
+    expect(result.timings.firstContentMs).toBe(result.timings.tokens[1]?.ms);
+  });
+
   it("streams slowly without losing tokens or order", async () => {
     const s = await server({ tokens: ["a", "b", "c"], ttftMs: 40, interTokenMs: 25 });
     const start = performance.now();

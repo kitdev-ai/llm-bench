@@ -227,24 +227,28 @@ type ParsedEvent =
 
 function consumeEvents(events: SseEvent[], acc: Accumulator, url: string, apiKey: string | undefined): void {
   for (const event of events) {
-    const parsed = parseEvent(event, url, apiKey);
-    if (parsed.kind === "done") acc.sawDone = true;
-    else if (parsed.kind === "token") {
-      const ms = performance.now();
-      acc.tokens.push({ kind: parsed.tokenKind, text: parsed.text, ms });
-      if (parsed.tokenKind === "content") {
-        acc.textParts.push(parsed.text);
-        if (acc.firstContentMs === null) acc.firstContentMs = ms;
-      } else {
-        acc.reasoningParts.push(parsed.text);
-      }
-      if (parsed.usage !== undefined) acc.usage = parsed.usage;
-    } else if (parsed.kind === "usage") acc.usage = parsed.usage;
+    const parsedAll = parseEvents(event, url, apiKey);
+    // One timestamp per chunk: a chunk carrying both a reasoning and a content
+    // fragment arrived together (issue #11).
+    const ms = performance.now();
+    for (const parsed of parsedAll) {
+      if (parsed.kind === "done") acc.sawDone = true;
+      else if (parsed.kind === "token") {
+        acc.tokens.push({ kind: parsed.tokenKind, text: parsed.text, ms });
+        if (parsed.tokenKind === "content") {
+          acc.textParts.push(parsed.text);
+          if (acc.firstContentMs === null) acc.firstContentMs = ms;
+        } else {
+          acc.reasoningParts.push(parsed.text);
+        }
+        if (parsed.usage !== undefined) acc.usage = parsed.usage;
+      } else if (parsed.kind === "usage") acc.usage = parsed.usage;
+    }
   }
 }
 
-function parseEvent(event: SseEvent, url: string, apiKey: string | undefined): ParsedEvent {
-  if (event.data === "[DONE]") return { kind: "done" };
+function parseEvents(event: SseEvent, url: string, apiKey: string | undefined): ParsedEvent[] {
+  if (event.data === "[DONE]") return [{ kind: "done" }];
   let chunk: unknown;
   try {
     chunk = JSON.parse(event.data);
@@ -256,14 +260,17 @@ function parseEvent(event: SseEvent, url: string, apiKey: string | undefined): P
   }
   const inBand = inBandStreamError(chunk, url, apiKey);
   if (inBand !== null) throw inBand;
-  const token = extractToken(chunk);
+  const tokens = extractTokens(chunk);
   const usage = extractUsage(chunk); // some providers put usage on a content chunk
-  if (token !== null) {
-    const base = { kind: "token" as const, tokenKind: token.kind, text: token.text };
-    return usage !== null ? { ...base, usage } : base;
+  if (tokens.length > 0) {
+    return tokens.map((token) =>
+      usage !== null
+        ? { kind: "token" as const, tokenKind: token.kind, text: token.text, usage }
+        : { kind: "token" as const, tokenKind: token.kind, text: token.text },
+    );
   }
-  if (usage !== null) return { kind: "usage", usage };
-  return { kind: "ignored" }; // role-only chunk, or anything else we do not measure
+  if (usage !== null) return [{ kind: "usage", usage }];
+  return [{ kind: "ignored" }]; // role-only chunk, or anything else we do not measure
 }
 
 /**
@@ -299,24 +306,27 @@ function inBandStreamError(chunk: unknown, url: string, apiKey: string | undefin
 }
 
 /**
- * The generated token of a chunk, if any. Content wins over reasoning when a
- * chunk carries both (providers do not do this; it keeps one token per chunk).
- * Reasoning arrives as `delta.reasoning_content` (vLLM, DeepSeek) or
- * `delta.reasoning` (the factory endpoint).
+ * The generated fragments of a chunk, if any. A chunk can carry both a
+ * reasoning delta and a content delta (vLLM's reasoning parser emits both at
+ * the `</think>` transition); both are kept, one token entry per fragment, so
+ * no reasoning text is lost (issue #11). Reasoning arrives as
+ * `delta.reasoning_content` (vLLM, DeepSeek) or `delta.reasoning` (the factory
+ * endpoint).
  */
-function extractToken(chunk: unknown): { kind: "content" | "reasoning"; text: string } | null {
+function extractTokens(chunk: unknown): Array<{ kind: "content" | "reasoning"; text: string }> {
   const choices = asRecord(chunk)?.choices;
-  if (!Array.isArray(choices) || choices.length === 0) return null;
+  if (!Array.isArray(choices) || choices.length === 0) return [];
   const delta = asRecord(asRecord(choices[0] as unknown)?.delta);
-  if (delta === null) return null;
-  const content = delta.content;
-  if (typeof content === "string" && content !== "") return { kind: "content", text: content };
+  if (delta === null) return [];
+  const tokens: Array<{ kind: "content" | "reasoning"; text: string }> = [];
   const reasoningContent = delta.reasoning_content;
   const reasoning = delta.reasoning;
   if (typeof reasoningContent === "string" && reasoningContent !== "")
-    return { kind: "reasoning", text: reasoningContent };
-  if (typeof reasoning === "string" && reasoning !== "") return { kind: "reasoning", text: reasoning };
-  return null;
+    tokens.push({ kind: "reasoning", text: reasoningContent });
+  else if (typeof reasoning === "string" && reasoning !== "") tokens.push({ kind: "reasoning", text: reasoning });
+  const content = delta.content;
+  if (typeof content === "string" && content !== "") tokens.push({ kind: "content", text: content });
+  return tokens;
 }
 
 function extractUsage(chunk: unknown): Usage | null {
