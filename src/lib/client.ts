@@ -200,11 +200,45 @@ function parseEvent(event: SseEvent, url: string, apiKey: string | undefined): P
       redact(`invalid JSON in stream from ${url}: ${snippet(event.data)}`, apiKey),
     );
   }
+  const inBand = inBandStreamError(chunk, url, apiKey);
+  if (inBand !== null) throw inBand;
   const content = extractContent(chunk);
   if (content !== null) return { kind: "token", text: content };
   const usage = extractUsage(chunk);
   if (usage !== null) return { kind: "usage", usage };
   return { kind: "ignored" }; // role-only chunk, or anything else we do not measure
+}
+
+/**
+ * vLLM, SGLang and OpenRouter report generation failures in-band: after the
+ * 200 headers they send `data: {"error": {...}}` (older vLLM:
+ * `{"object": "error", ...}`) and then `[DONE]`. Such a chunk is a failed
+ * request (PRD S3.6), never a successful stream with partial text.
+ */
+function inBandStreamError(chunk: unknown, url: string, apiKey: string | undefined): LlmBenchError | null {
+  const rec = asRecord(chunk);
+  if (rec === null) return null;
+  const errorRec = asRecord(rec.error);
+  const isErrorString = typeof rec.error === "string" && rec.error !== "";
+  const isObjectError = rec.object === "error";
+  if (errorRec === null && !isErrorString && !isObjectError) return null;
+  let message: string | undefined;
+  let code: unknown;
+  if (errorRec !== null) {
+    message = typeof errorRec.message === "string" ? errorRec.message : undefined;
+    code = errorRec.code;
+  } else if (typeof rec.error === "string") {
+    message = rec.error;
+  }
+  if (isObjectError) {
+    if (message === undefined && typeof rec.message === "string") message = rec.message;
+    if (code === undefined) code = rec.code;
+  }
+  const detail = redact(message ?? "the server reported an error in the stream", apiKey);
+  if (typeof code === "number" && Number.isFinite(code)) {
+    return new HttpError(Math.trunc(code), `stream error from ${url}: ${detail}`);
+  }
+  return new LlmBenchError("malformed_stream", `stream error from ${url}: ${detail}`);
 }
 
 function extractContent(chunk: unknown): string | null {

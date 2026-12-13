@@ -113,6 +113,44 @@ describe("streamChat", () => {
     expect((err as HttpError).status).toBe(500);
   });
 
+  it("rejects an in-band stream error instead of resolving with partial text", async () => {
+    const s = await server({ streamError: { message: "engine dead", code: 500 } });
+    const err = await streamChat({ baseUrl: s.baseUrl, model: "m", messages: [...MESSAGES] }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(LlmBenchError);
+    expect((err as LlmBenchError).kind).toBe("http_5xx");
+    expect(String((err as Error).message)).toContain("engine dead");
+  });
+
+  it("classifies an in-band error without a numeric code as malformed_stream", async () => {
+    const s = await server({ streamError: { message: "engine dead" } });
+    const err = await streamChat({ baseUrl: s.baseUrl, model: "m", messages: [...MESSAGES] }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(LlmBenchError);
+    expect((err as LlmBenchError).kind).toBe("malformed_stream");
+    expect(String((err as Error).message)).toContain("engine dead");
+  });
+
+  it('handles the legacy vLLM in-band error shape ({object: "error"})', async () => {
+    const s = await server({ streamError: { message: "cuda oom", code: 503, legacy: true } });
+    const err = await streamChat({ baseUrl: s.baseUrl, model: "m", messages: [...MESSAGES] }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(HttpError);
+    expect((err as HttpError).kind).toBe("http_5xx");
+    expect((err as HttpError).status).toBe(503);
+    expect(String((err as Error).message)).toContain("cuda oom");
+  });
+
+  it("redacts the API key from in-band error messages", async () => {
+    const s = await server({ streamError: { message: "engine dead", code: 500 }, echoAuthorization: true });
+    const err = await streamChat({
+      baseUrl: s.baseUrl,
+      apiKey: "SENTINEL-KEY-9f3a",
+      model: "m",
+      messages: [...MESSAGES],
+    }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(LlmBenchError);
+    expect(String((err as Error).message)).not.toContain("SENTINEL-KEY-9f3a");
+    expect(String((err as Error).message)).toContain("[redacted]");
+  });
+
   it("throws malformed_stream for unparseable JSON", async () => {
     const s = await server({ malformedStream: "bad-json" });
     const err = await streamChat({ baseUrl: s.baseUrl, model: "m", messages: [...MESSAGES] }).catch((e: unknown) => e);

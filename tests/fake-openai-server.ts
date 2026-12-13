@@ -21,6 +21,8 @@ export interface FakeServerOptions {
   noUsage?: boolean;
   /** If set, the completion stream is malformed: "bad-json" sends unparseable data, "no-done" omits the terminator. */
   malformedStream?: "bad-json" | "no-done";
+  /** If set, the stream sends an in-band error chunk (vLLM/SGLang/OpenRouter style) after the first content token, then [DONE]. "legacy" uses the old `{"object":"error"}` shape. */
+  streamError?: { message: string; code?: number; legacy?: boolean };
   /** If true, 401 error bodies echo the received `Authorization` header (worst case for key leaks). */
   echoAuthorization?: boolean;
 }
@@ -101,6 +103,30 @@ export async function startFakeOpenAiServer(opts: FakeServerOptions = {}): Promi
         } else {
           chunk({ role: "assistant" });
           await sleep(opts.ttftMs ?? 0);
+          if (opts.streamError !== undefined) {
+            const first = tokens[0];
+            if (first !== undefined) chunk({ content: first });
+            const message =
+              opts.echoAuthorization === true && typeof req.headers.authorization === "string"
+                ? `${opts.streamError.message} (received ${req.headers.authorization})`
+                : opts.streamError.message;
+            const errorChunk =
+              opts.streamError.legacy === true
+                ? {
+                    object: "error",
+                    message,
+                    ...(opts.streamError.code !== undefined ? { code: opts.streamError.code } : {}),
+                  }
+                : {
+                    error: {
+                      message,
+                      ...(opts.streamError.code !== undefined ? { code: opts.streamError.code } : {}),
+                    },
+                  };
+            res.write(`data: ${JSON.stringify(errorChunk)}\n\n`);
+            res.end("data: [DONE]\n\n");
+            return;
+          }
           for (const [i, token] of tokens.entries()) {
             if (i > 0) await sleep(opts.interTokenMs ?? 0);
             chunk({ content: token });
