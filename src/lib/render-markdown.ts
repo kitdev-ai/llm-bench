@@ -5,6 +5,7 @@
  * were given (PRD S5.3), and every cost figure carries its estimate label.
  */
 import type { CostSection, ReportJson } from "./report.js";
+import { footerMarkdown } from "./brand.js";
 import { fmtNum, fmtUsd } from "./format.js";
 
 export function renderMarkdown(report: ReportJson): string {
@@ -85,6 +86,10 @@ export function renderMarkdown(report: ReportJson): string {
       );
     }
   });
+  lines.push("");
+  lines.push("---");
+  lines.push("");
+  lines.push(footerMarkdown());
   lines.push("");
   return `${lines.join("\n")}\n`;
 }

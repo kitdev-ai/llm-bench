@@ -6,6 +6,7 @@
  */
 import type { CostSection, ReportJson } from "./report.js";
 import type { Sample } from "./metrics.js";
+import { FOOTER_LINK_URL, FOOTER_TOOLS_URL, LOGO_SVG } from "./brand.js";
 import { fmtAxis, fmtNum, fmtUsd } from "./format.js";
 
 const COST_LABEL = "estimate from the prices you entered";
@@ -41,6 +42,10 @@ ${CSS}
 <main>
 ${body}
 </main>
+<footer>
+<span class="logo">${LOGO_SVG}</span>
+<span>Made by <a href="${FOOTER_LINK_URL}">kitdev.ai</a> · ${escapeHtml(FOOTER_TOOLS_URL)}</span>
+</footer>
 </body>
 </html>
 `;
@@ -331,12 +336,22 @@ function escapeHtml(text: string): string {
 /* --- inline CSS: the only styling; no external fonts, no network (PRD S4.4) */
 
 const CSS = `:root {
-  --ink: #1c2333;
-  --muted: #5b6478;
+  --primary: #255DDA;
+  --ink: #060D1A;
   --bg: #ffffff;
-  --card: #f6f7fa;
-  --border: #dfe3ec;
-  --accent: #255dda;
+  --card: #f4f7fd;
+  --border: #dce4f2;
+  --muted: #4f5d75;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --primary: #66A5FF;
+    --ink: #e9eef8;
+    --bg: #060D1A;
+    --card: #0e1930;
+    --border: #243450;
+    --muted: #a3b3cd;
+  }
 }
 * { box-sizing: border-box; }
 body {
@@ -345,12 +360,15 @@ body {
   max-width: 860px;
   background: var(--bg);
   color: var(--ink);
-  font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-family: Inter, "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-size: 15px;
+  line-height: 1.55;
 }
 header h1 { font-size: 22px; margin: 0 0 4px; }
 .meta { color: var(--muted); margin: 2px 0; font-size: 13px; }
-code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; font-size: 0.92em; background: var(--card); padding: 1px 5px; border-radius: 4px; }
-.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; }
+code { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; font-size: 0.92em; background: var(--card); padding: 1px 5px; border-radius: 4px; }
+.mono { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; }
+a { color: var(--primary); }
 section { margin-top: 28px; }
 h2 { font-size: 16px; margin: 0 0 10px; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
 table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
@@ -358,11 +376,22 @@ th, td { text-align: left; padding: 5px 10px; border-bottom: 1px solid var(--bor
 th { color: var(--muted); font-weight: 600; background: var(--card); }
 tbody tr:last-child td { border-bottom: none; }
 svg { width: 100%; height: auto; display: block; }
-svg .bar { fill: var(--accent); }
-svg .line { fill: none; stroke: var(--accent); stroke-width: 1.5; }
-svg circle { fill: var(--accent); }
+svg .bar { fill: var(--primary); }
+svg .line { fill: none; stroke: var(--primary); stroke-width: 1.5; }
+svg circle { fill: var(--primary); }
 svg .axis { stroke: var(--muted); stroke-width: 1; }
 svg .grid { stroke: var(--border); stroke-width: 1; }
-svg text { fill: var(--muted); font-size: 10px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+svg text { fill: var(--muted); font-size: 10px; font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .empty { color: var(--muted); font-style: italic; }
-.basis { color: var(--muted); font-size: 13px; margin: 0 0 8px; }`;
+.basis { color: var(--muted); font-size: 13px; margin: 0 0 8px; }
+footer {
+  margin-top: 40px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+footer .logo svg { width: 16px; height: 16px; display: block; }`;
