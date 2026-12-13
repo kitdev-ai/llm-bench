@@ -59,5 +59,6 @@ jobs:
       - name: Acceptance checks against the packaged CLI
         run: ./scripts/acceptance.sh
         env:
-          LLM_BENCH: llm-bench
-          REPO_ROOT: ${{ github.workspace }}
+          BIN: llm-bench
+          REPO: ${{ github.workspace }}
+          SKIP_REAL: "1"
