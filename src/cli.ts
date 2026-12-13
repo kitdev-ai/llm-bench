@@ -13,6 +13,9 @@ export function buildProgram(): Command {
     .description(PITCH)
     .version(VERSION)
     .option("--json", "print machine-readable JSON")
+    // Root options must precede the subcommand, so `models --json` reaches the
+    // subcommand's own --json instead of being swallowed by the root option.
+    .enablePositionalOptions()
     .action((opts: about.AboutOptions) => {
       process.exitCode = about.run(opts, processIo());
     });
