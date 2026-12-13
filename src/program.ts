@@ -1,8 +1,21 @@
 import { Command } from "commander";
 import * as about from "./commands/about.js";
 import * as models from "./commands/models.js";
+import * as runCommand from "./commands/run.js";
 import { processIo } from "./lib/io.js";
 import { NAME, PITCH, VERSION } from "./lib/meta.js";
+
+/** Commander option parser: integers pass through, anything else becomes NaN (rejected by the command). */
+const integerValue = (value: string): number => {
+  const n = Number(value);
+  return Number.isInteger(n) ? n : Number.NaN;
+};
+
+/** Commander option parser: finite numbers pass through, anything else becomes NaN (rejected by the command). */
+const numberValue = (value: string): number => {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : Number.NaN;
+};
 
 /**
  * Build the CLI program. No side effects on import, so tests can inspect and
@@ -29,6 +42,24 @@ export function buildProgram(): Command {
     .option("--api-key-env <name>", "name of the env var holding the API key (default: OPENAI_API_KEY)")
     .action(async (opts: models.ModelsOptions) => {
       process.exitCode = await models.run(opts, processIo());
+    });
+
+  program
+    .command("run")
+    .description("benchmark an OpenAI-compatible endpoint: TTFT, latency, tokens/s, throughput")
+    .option("--base-url <url>", "endpoint base URL, e.g. http://localhost:8000/v1")
+    .option("--model <name>", "model to benchmark (default: the only model the endpoint lists)")
+    .option("--requests <n>", "measured requests to send (default: 10)", integerValue)
+    .option("--concurrency <n>", "maximum requests in flight (default: 1)", integerValue)
+    .option("--warmup <n>", "warmup requests excluded from samples (default: 1)", integerValue)
+    .option("--max-tokens <n>", "max tokens per request (default: 256)", integerValue)
+    .option("--timeout <seconds>", "per-request timeout in seconds (default: 120)", numberValue)
+    .option("--prompt <text>", "prompt text sent with every request")
+    .option("--prompt-file <path>", "file with one prompt per line, used round-robin")
+    .option("--json", "print machine-readable JSON")
+    .option("--api-key-env <name>", "name of the env var holding the API key (default: OPENAI_API_KEY)")
+    .action(async (opts: runCommand.RunOptions) => {
+      process.exitCode = await runCommand.run(opts, processIo());
     });
 
   return program;
