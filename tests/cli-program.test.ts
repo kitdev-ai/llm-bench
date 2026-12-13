@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildProgram } from "../src/cli.js";
+import { buildProgram } from "../src/program.js";
 import type { ModelsOptions } from "../src/commands/models.js";
 
 describe("CLI program", () => {

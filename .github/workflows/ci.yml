@@ -34,4 +34,7 @@ jobs:
           echo "llm-bench --version -> ${output:-<empty>}"
           test -n "$output"
           test "$output" = "$version"
+          # Extensionless entry point (`node dist/cli`) must work too.
+          extensionless="$(node dist/cli --version)"
+          test "$extensionless" = "$version"
           llm-bench models --help > /dev/null
