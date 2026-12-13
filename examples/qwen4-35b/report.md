@@ -1,7 +1,7 @@
 # llm-bench report
 
 - **Model:** `qwen4-35b`
-- **Endpoint:** `http://127.0.0.1:8000/v1`
+- **Endpoint:** `http://localhost:8000/v1`
 - **Generated:** 2026-12-13T14:25:03.150Z
 - **Tool:** llm-bench 0.1.0 (node v24.18.1, linux x64)
 
@@ -9,7 +9,7 @@
 
 | setting | value |
 | --- | --- |
-| base_url | `http://127.0.0.1:8000/v1` |
+| base_url | `http://localhost:8000/v1` |
 | model | `qwen4-35b` |
 | requests | 20 |
 | concurrency | 4 |

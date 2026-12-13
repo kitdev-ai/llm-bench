@@ -152,7 +152,7 @@ Measured on the kitdev.ai workserver, local vLLM, qwen4-35b FP8. 20 requests at 
 256 max tokens), cost from an entered hardware price of $1.50 per hour:
 
 ```sh
-llm-bench run --base-url http://127.0.0.1:8000/v1 --model qwen4-35b \
+llm-bench run --base-url http://localhost:8000/v1 --model qwen4-35b \
   --requests 20 --concurrency 4 --price-per-hour 1.5 --out examples/qwen4-35b --format json,md,html
 ```
 
