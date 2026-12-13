@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="48" viewBox="0 0 200 48" role="img" aria-label="Kitdev">
+  <title>Kitdev</title>
+  <defs>
+    <linearGradient id="kdl" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#7C3AED"/>
+      <stop offset="100%" stop-color="#4F46E5"/>
+    </linearGradient>
+  </defs>
+  <rect x="0" y="8" width="32" height="32" rx="7" fill="url(#kdl)"/>
+  <g stroke="#ffffff" stroke-width="2.6" stroke-linecap="round" fill="none">
+    <path d="M11 16.5 V31.5"/>
+    <path d="M21.5 16.5 L12.6 24 L21.5 31.5"/>
+  </g>
+  <text x="44" y="31" fill="#171717" font-family="Outfit, Helvetica, Arial, sans-serif" font-size="21" font-weight="700">kitdev<tspan fill="#7C3AED">.ai</tspan></text>
+</svg>
