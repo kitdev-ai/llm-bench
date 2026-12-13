@@ -12,8 +12,10 @@
 #   - E3/E4: real-endpoint --out run + report key scan (extension of B9)
 #
 # The A/B/X1 sections and the helper layer are the M2/M3 verifier's script
-# (PR #12 verification report comment 7673783402), landed unchanged; the
-# R/C/F/E sections are the M4/M5/follow-up extensions from PR #13.
+# (PR #12 verification report comment 7673783402) with one adjustment: the
+# timing-sensitive checks (A5, B2, B3, X1) pass --warmup 1 so the per-process
+# undici cold start stays out of the measured sample (see the check comments).
+# The R/C/F/E sections are the M4/M5/follow-up extensions from PR #13.
 #
 # Conventions (from both issues):
 #   - Every CLI check runs the PACKAGED binary: `pnpm pack`, then
@@ -247,8 +249,11 @@ fi
 stop_fake
 
 # A5. Slow-stream timing (D=50ms inter-token, ttft=200ms, 4 content tokens).
+# --warmup 1 so the measured samples do not pay the per-process undici cold
+# start (~15-45ms depending on host), which would push sample 1 outside the
+# ±20% window (see the #12 verification report's cold-start observation).
 start_fake '{"ttftMs":200,"interTokenMs":50}'
-run_cli a5 run --base-url "$BASE" --model fake-model --requests 3 --warmup 0 --json
+run_cli a5 run --base-url "$BASE" --model fake-model --requests 3 --warmup 1 --json
 A5_BAD=""
 for i in 1 2 3; do
   TTFT="$(jq -r ".samples[$i-1].ttft_ms // empty" "$OUT" 2>/dev/null)"
@@ -426,9 +431,10 @@ else
   skip "B1 percentile unit tests" "pnpm/node_modules not available"
 fi
 
-# B2. TTFT includes reasoning (S3.1).
+# B2. TTFT includes reasoning (S3.1). --warmup 1 keeps the per-process undici
+# cold start (~44ms on GitHub runners) out of the measured sample (see A5).
 start_fake '{"reasoningTokens":["th","ink"],"ttftMs":100,"interTokenMs":50}'
-run_cli b2 run --base-url "$BASE" --model fake-model --requests 1 --warmup 0 --json
+run_cli b2 run --base-url "$BASE" --model fake-model --requests 1 --warmup 1 --json
 B2_TTFT="$(jq -r '.samples[0].ttft_ms // empty' "$OUT" 2>/dev/null)"
 B2_TTFC="$(jq -r '.samples[0].ttfc_ms // empty' "$OUT" 2>/dev/null)"
 B2_CTOK="$(jq -r '.samples[0].completion_tokens // empty' "$OUT" 2>/dev/null)"
@@ -460,9 +466,9 @@ else
 fi
 stop_fake
 
-# B3. Decode rate formula (S3.2).
+# B3. Decode rate formula (S3.2). --warmup 1 as in A5 (cold-start floor).
 start_fake '{"ttftMs":200,"interTokenMs":50}'
-run_cli b3 run --base-url "$BASE" --model fake-model --requests 2 --warmup 0 --json
+run_cli b3 run --base-url "$BASE" --model fake-model --requests 2 --warmup 1 --json
 B3_BAD=""
 for i in 1 2; do
   DEC="$(jq -r ".samples[$i-1].decode_tokens_per_sec // empty" "$OUT" 2>/dev/null)"
@@ -626,7 +632,7 @@ fi
 #     D=100ms ttft and inter-token delay -> TTFT ~ 100ms, decode ~ 1000/10 = 10.
 # ---------------------------------------------------------------------------
 start_fake '{"ttftMs":100,"interTokenMs":100}'
-run_cli x1 run --base-url "$BASE" --model fake-model --requests 2 --warmup 0 --json
+run_cli x1 run --base-url "$BASE" --model fake-model --requests 2 --warmup 1 --json
 X1_TTFT="$(jq -r '.samples[0].ttft_ms // empty' "$OUT" 2>/dev/null)"
 X1_DEC="$(jq -r '.samples[0].decode_tokens_per_sec // empty' "$OUT" 2>/dev/null)"
 if [ $RC -eq 0 ] && in_range "${X1_TTFT:-nan}" 80 120 && in_range "${X1_DEC:-nan}" 8 12; then
