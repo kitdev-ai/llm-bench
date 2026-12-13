@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { HttpError, LlmBenchError, type ErrorKind } from "../src/lib/errors.js";
+import { HttpError, hintForStatus, LlmBenchError, type ErrorKind } from "../src/lib/errors.js";
 
 const ALL_KINDS: ErrorKind[] = ["http_4xx", "http_5xx", "timeout", "network", "malformed_stream"];
 
@@ -48,6 +48,16 @@ describe("errors", () => {
 
   it("hints at --base-url for 404", () => {
     expect(new HttpError(404, "x").hint).toContain("--base-url");
+  });
+
+  it("gives 5xx its own hint, not the 4xx one", () => {
+    for (const status of [500, 502, 503]) {
+      const hint = new HttpError(status, "x").hint;
+      expect(hint).not.toContain("API key");
+      expect(hint).not.toContain("--base-url");
+      expect(hint).toContain("server");
+      expect(hintForStatus(status)).toBe(hint);
+    }
   });
 
   it("HttpError is a LlmBenchError", () => {

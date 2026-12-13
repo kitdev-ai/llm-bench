@@ -3,7 +3,7 @@ export type ErrorKind = "http_4xx" | "http_5xx" | "timeout" | "network" | "malfo
 
 const DEFAULT_HINTS: Record<ErrorKind, string> = {
   http_4xx: "check --base-url ends with /v1 and the API key is correct",
-  http_5xx: "the server returned an error; try again later",
+  http_5xx: "the server returned an error; try again later or check the server logs",
   timeout: "increase --timeout or pick a faster model/server",
   network: "could not reach the server; check --base-url and that it is running",
   malformed_stream: "the server did not send a valid OpenAI-compatible stream",
@@ -13,7 +13,7 @@ const DEFAULT_HINTS: Record<ErrorKind, string> = {
 export function hintForStatus(status: number): string {
   if (status === 401 || status === 403) return "check the API key (OPENAI_API_KEY or --api-key-env NAME)";
   if (status === 404) return "check --base-url ends with /v1";
-  return DEFAULT_HINTS.http_4xx;
+  return status >= 500 ? DEFAULT_HINTS.http_5xx : DEFAULT_HINTS.http_4xx;
 }
 
 /** A user-facing error: classified with a {@link ErrorKind} and paired with a one-line hint. */

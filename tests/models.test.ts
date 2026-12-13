@@ -89,6 +89,15 @@ describe("models command", () => {
     expect(err.join("")).toContain("--base-url");
   });
 
+  it("exits 1 with a server-error hint for 500, not the 4xx one", async () => {
+    const s = await server({ failStatus: 500 });
+    const { io, err } = fakeIo();
+    expect(await run({ baseUrl: s.baseUrl }, io)).toBe(1);
+    const stderr = err.join("");
+    expect(stderr).toContain("server");
+    expect(stderr).not.toContain("API key");
+  });
+
   it("exits 1 with a hint when the server is unreachable", async () => {
     const s = await server();
     await s.close();
