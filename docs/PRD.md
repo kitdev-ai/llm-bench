@@ -25,7 +25,8 @@ Goals (v0.1):
 
 Non-goals (v0.1): non-OpenAI APIs (Anthropic, Gemini native), embeddings/images/audio, quality or accuracy evals,
 GPU/system metrics, a hosted dashboard or result upload, comparing multiple runs in one report (later), a config file
-(later), tokenizer-exact token counting (we trust the server's `usage`).
+(later), the legacy `/v1/completions` endpoint (later milestone), tokenizer-exact token counting (we trust the
+server's `usage`).
 
 ## 3. User stories and acceptance criteria
 
@@ -114,7 +115,7 @@ Progress goes to stderr (hidden when not a TTY or with `--json`). Commands: `run
 - Client overhead per streamed chunk under 1 ms; the tool must not be the bottleneck at concurrency 64.
 - Node >= 22.12.0. Runtime dependencies: `commander` only, unless a PR justifies another.
 - Privacy: prompts and responses are kept only in `report.json` samples when `--save-responses` is set; default
-  stores lengths only.
+  stores lengths only (settled default, 2026-12-13).
 
 ## 7. Stack
 
@@ -123,10 +124,12 @@ hand-written SVG to keep the HTML report dependency-free.
 
 ## 8. Release plan
 
-- v0.1.0 on npm as `llm-bench` (name free on 2026-12-13). `next` tag for prereleases; `latest` needs human approval.
+- License: MIT (settled by the owner, 2026-12-13).
+- v0.1.0 on npm as unscoped `llm-bench` (name free on 2026-12-13; confirmed unscoped 2026-12-13). `next` tag for
+  prereleases; `latest` needs human approval.
 - Repo goes public at the first release.
-- The human provides: the npm account and package name, the npm trusted publisher for `release.yml` (no token stored),
-  and the `npm` GitHub environment.
+- The human provides: the npm account, the npm trusted publisher for `release.yml` (no token stored), and the `npm`
+  GitHub environment. The package name is settled: unscoped `llm-bench`.
 
 ## 9. Milestones (v0.1)
 
@@ -140,9 +143,16 @@ hand-written SVG to keep the HTML report dependency-free.
 | M5  | Cost per 1M tokens                                                                         | S5                   |
 | M6  | Release readiness: README, end-to-end test vs a real endpoint, `npm pack` check, CHANGELOG | S7                   |
 
-## 10. Open questions (for the human)
+Later milestone (post-v0.1, settled 2026-12-13): support for the legacy `/v1/completions` endpoint. v0.1 is chat
+completions only.
 
-1. License: MIT? — **Resolved 2026-12-13: MIT** (see `LICENSE`).
-2. Package name `llm-bench` unscoped, or scoped (`@kitdev-ai/llm-bench`)?
-3. Should v0.1 also support the legacy `/v1/completions` endpoint?
-4. Is storing response text opt-in (`--save-responses`) the right default?
+## 10. Decisions (settled by the owner, 2026-12-13)
+
+The former open questions are settled; none remain open.
+
+1. **License: MIT** (see `LICENSE`).
+2. **npm name: unscoped `llm-bench`.**
+3. **Response text is not saved by default.** `--save-responses` turns it on; the default stores lengths only
+   (section 6).
+4. **Legacy `/v1/completions` is not in v0.1** — chat completions only; it is noted as a later milestone
+   (section 9).
