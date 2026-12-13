@@ -27,6 +27,8 @@ export interface FakeServerOptions {
   noModels?: boolean;
   /** If true, the completion stream omits the usage chunk. */
   noUsage?: boolean;
+  /** If set, every Nth chat completion request (1st, 2Nth, 3Nth, ...) fails with HTTP 500. /v1/models is unaffected. */
+  failEveryNth?: number;
   /** If true, usage rides on the last content chunk (with finish_reason) instead of a separate final chunk. */
   usageOnContent?: boolean;
   /** If set, the completion stream is malformed: "bad-json" sends unparseable data, "no-done" omits the terminator. */
@@ -46,22 +48,71 @@ export interface RecordedRequest {
   body?: string;
 }
 
+/** A recorded request as exposed by {@link FakeServer.stats}: the `authorization` header is stripped. */
+export type RecordedStatsRequest = Omit<RecordedRequest, "headers"> & { headers: Record<string, string> };
+
+/** Counters and request log for concurrency/behaviour assertions; never contains the API key. */
+export interface FakeServerStats {
+  /** Chat completions currently being served. */
+  inFlight: number;
+  /** Highest number of chat completions ever in flight at once. */
+  inFlightPeak: number;
+  /** Chat completion POSTs received (including forced failures). */
+  chatCompletions: number;
+  /** Chat completions forced to fail by `failEveryNth`. */
+  chatFailed: number;
+  /** Every non-stats request received, in order, without the `authorization` header. */
+  requests: RecordedStatsRequest[];
+}
+
 export interface FakeServer {
   baseUrl: string;
   /** Every request received, in order, with headers and body. */
   requests: RecordedRequest[];
+  /** Snapshot of the in-flight counters and the recorded request log (API key stripped). */
+  stats: () => FakeServerStats;
   close: () => Promise<void>;
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Minimal OpenAI-compatible server for tests: GET /v1/models and streamed POST /v1/chat/completions. */
+/**
+ * Minimal OpenAI-compatible server for tests: GET /v1/models and streamed
+ * POST /v1/chat/completions. Also serves GET /v1/__stats (in-flight counters
+ * and the recorded request log, API key stripped) so concurrency caps and
+ * request bodies can be observed from outside the process, e.g. by acceptance
+ * checks running the packaged CLI against this fixture.
+ */
 export async function startFakeOpenAiServer(opts: FakeServerOptions = {}): Promise<FakeServer> {
   const model = opts.model ?? "fake-model";
   const tokens = opts.tokens ?? ["Hello", ",", " world", "!"];
   const requests: RecordedRequest[] = [];
+  let inFlight = 0;
+  let inFlightPeak = 0;
+  let chatCompletions = 0;
+  let chatFailed = 0;
+
+  const statsSnapshot = (): FakeServerStats => ({
+    inFlight,
+    inFlightPeak,
+    chatCompletions,
+    chatFailed,
+    requests: requests.map((r) => {
+      const headers = { ...r.headers };
+      delete headers.authorization; // the stats surface never exposes the API key
+      return { method: r.method, url: r.url, headers, ...(r.body !== undefined ? { body: r.body } : {}) };
+    }),
+  });
+
   const server: Server = createServer((req, res) => {
     res.on("error", () => undefined); // a client that aborts mid-stream must never crash the fixture
+    if (req.url === "/v1/__stats") {
+      // The stats endpoint does not record itself; it stays observable even when
+      // failStatus is set, so forced-failure modes can still be inspected.
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify(statsSnapshot()));
+      return;
+    }
     const bodyChunks: Buffer[] = [];
     req.on("data", (chunk: Buffer) => bodyChunks.push(chunk));
     req.on("end", () => {
@@ -104,7 +155,20 @@ export async function startFakeOpenAiServer(opts: FakeServerOptions = {}): Promi
       res.writeHead(200, { "content-type": "application/json" });
       res.end(JSON.stringify({ object: "list", data: [{ id: model, object: "model" }] }));
     } else if (req.method === "POST" && req.url === "/v1/chat/completions") {
+      chatCompletions += 1;
+      inFlight += 1;
+      if (inFlight > inFlightPeak) inFlightPeak = inFlight;
+      res.on("close", () => {
+        inFlight -= 1; // fires after the response ends or the client aborts
+      });
       void (async () => {
+        const failEvery = opts.failEveryNth;
+        if (failEvery !== undefined && failEvery >= 1 && chatCompletions % failEvery === 0) {
+          chatFailed += 1;
+          res.writeHead(500, { "content-type": "application/json" });
+          res.end(JSON.stringify({ error: { message: `forced failure (every ${String(failEvery)}th request)` } }));
+          return;
+        }
         res.writeHead(200, { "content-type": "text/event-stream" });
         const chunk = (delta: object, extra: object = {}) =>
           res.write(
@@ -200,6 +264,7 @@ export async function startFakeOpenAiServer(opts: FakeServerOptions = {}): Promi
   return {
     baseUrl: `http://127.0.0.1:${String(port)}/v1`,
     requests,
+    stats: statsSnapshot,
     close: () => new Promise((resolve, reject) => server.close((err) => (err ? reject(err) : resolve()))),
   };
 }
