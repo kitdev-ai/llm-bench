@@ -1,19 +1,41 @@
 #!/usr/bin/env node
+import { pathToFileURL } from "node:url";
 import { Command } from "commander";
 import * as about from "./commands/about.js";
+import * as models from "./commands/models.js";
 import { processIo } from "./lib/io.js";
 import { NAME, PITCH, VERSION } from "./lib/meta.js";
 
-const program = new Command()
-  .name(NAME)
-  .description(PITCH)
-  .version(VERSION)
-  .option("--json", "print machine-readable JSON")
-  .action((opts: about.AboutOptions) => {
-    process.exitCode = about.run(opts, processIo());
-  });
+/** Build the CLI program. Exported for tests; argv is only parsed when this file is the entry point. */
+export function buildProgram(): Command {
+  const program = new Command()
+    .name(NAME)
+    .description(PITCH)
+    .version(VERSION)
+    .option("--json", "print machine-readable JSON")
+    .action((opts: about.AboutOptions) => {
+      process.exitCode = about.run(opts, processIo());
+    });
 
-program.parseAsync().catch((err: unknown) => {
-  process.stderr.write(`${NAME}: internal error: ${err instanceof Error ? err.message : String(err)}\n`);
-  process.exitCode = 2;
-});
+  program
+    .command("models")
+    .description("list model ids from an OpenAI-compatible endpoint")
+    .option("--base-url <url>", "endpoint base URL, e.g. http://localhost:8000/v1")
+    .option("--json", "print machine-readable JSON")
+    .option("--api-key-env <name>", "name of the env var holding the API key (default: OPENAI_API_KEY)")
+    .action(async (opts: models.ModelsOptions) => {
+      process.exitCode = await models.run(opts, processIo());
+    });
+
+  return program;
+}
+
+// Run only when executed directly (never when imported by tests).
+if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  buildProgram()
+    .parseAsync()
+    .catch((err: unknown) => {
+      process.stderr.write(`${NAME}: internal error: ${err instanceof Error ? err.message : String(err)}\n`);
+      process.exitCode = 2;
+    });
+}
