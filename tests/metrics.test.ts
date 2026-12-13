@@ -224,6 +224,7 @@ describe("summarize (PRD S3.3, S3.5, S3.6)", () => {
       ttfc_ms: 100,
       latency_ms: 200,
       completion_tokens: 4,
+      prompt_tokens: 5,
       decode_tokens_per_sec: 20,
       token_counts: "server",
       ...overrides,

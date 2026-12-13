@@ -24,9 +24,17 @@ export interface RequestSample {
   /** Request start to stream end. */
   latency_ms: number;
   completion_tokens: number;
+  /** Prompt tokens from the server's `usage`; null when the server sent none (PRD S3.4). */
+  prompt_tokens: number | null;
   /** `(completion_tokens - 1) / (t_last_token - t_first_token)` in tokens/s (PRD S3.2); null when not measurable. */
   decode_tokens_per_sec: number | null;
   token_counts: TokenCounts;
+  /** The prompt sent with this request; stored only with `--save-responses` (PRD section 6). */
+  prompt?: string;
+  /** Response content text; stored only with `--save-responses` (PRD section 6). */
+  response_text?: string;
+  /** Reasoning text; stored only with `--save-responses`, and only when non-empty. */
+  reasoning_text?: string;
 }
 
 /** One measured request that failed. Excluded from every timing statistic (PRD S3.6). */
@@ -118,6 +126,7 @@ export function measureRequest(stream: StreamChatResult): RequestSample {
   const serverTokens = usage?.completion_tokens;
   const estimated = serverTokens === undefined || !Number.isFinite(serverTokens);
   const completionTokens = estimated ? tokens.length : serverTokens;
+  const serverPrompt = usage?.prompt_tokens;
   const firstMs = timings.firstTokenMs;
   const lastMs = tokens.length > 0 ? (tokens[tokens.length - 1]?.ms ?? null) : null;
   let decode: number | null = null;
@@ -130,6 +139,7 @@ export function measureRequest(stream: StreamChatResult): RequestSample {
     ttfc_ms: timings.firstContentMs === null ? null : timings.firstContentMs - timings.startMs,
     latency_ms: timings.endMs - timings.startMs,
     completion_tokens: completionTokens,
+    prompt_tokens: serverPrompt !== undefined && Number.isFinite(serverPrompt) ? serverPrompt : null,
     decode_tokens_per_sec: decode,
     token_counts: estimated ? "estimated" : "server",
   };

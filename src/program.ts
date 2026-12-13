@@ -1,6 +1,7 @@
 import { Command } from "commander";
 import * as about from "./commands/about.js";
 import * as models from "./commands/models.js";
+import * as reportCommand from "./commands/report.js";
 import * as runCommand from "./commands/run.js";
 import { processIo } from "./lib/io.js";
 import { NAME, PITCH, VERSION } from "./lib/meta.js";
@@ -57,9 +58,22 @@ export function buildProgram(): Command {
     .option("--prompt <text>", "prompt text sent with every request")
     .option("--prompt-file <path>", "file with one prompt per line, used round-robin")
     .option("--json", "print machine-readable JSON")
+    .option("--out <dir>", "write report.json, report.md and report.html into this directory")
+    .option("--format <list>", "comma-separated subset of json, md, html for --out (default: all three)")
+    .option("--save-responses", "store prompt and response text in the report samples (off by default)")
     .option("--api-key-env <name>", "name of the env var holding the API key (default: OPENAI_API_KEY)")
     .action(async (opts: runCommand.RunOptions) => {
       process.exitCode = await runCommand.run(opts, processIo());
+    });
+
+  program
+    .command("report")
+    .description("re-render a saved report.json as Markdown and/or HTML")
+    .argument("<report-json>", "path to a report.json written by `llm-bench run --out`")
+    .option("--format <list>", "comma-separated subset of json, md, html (default: all three)")
+    .option("--out <dir>", "write the rendered reports into this directory")
+    .action(async (reportPath: string, opts: reportCommand.ReportCommandOptions) => {
+      process.exitCode = await reportCommand.run(reportPath, opts, processIo());
     });
 
   return program;
