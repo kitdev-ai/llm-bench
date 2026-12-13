@@ -124,6 +124,16 @@ export function parseReport(text: string): { ok: true; report: ReportJson } | { 
 }
 
 /**
+ * `Object.entries` over a `summary.errors` field that may come from a crafted
+ * `report.json`: anything that is not a plain object yields no entries, so
+ * re-rendering never throws on malformed input.
+ */
+export function errorEntries(errors: unknown): Array<[string, unknown]> {
+  if (errors === null || typeof errors !== "object" || Array.isArray(errors)) return [];
+  return Object.entries(errors as Record<string, unknown>);
+}
+
+/**
  * Parse a `--format` value: a comma-separated subset of json, md, html.
  * Undefined means "all three" (PRD S4.1); anything else invalid is an error
  * message for the caller to print as a one-line hint.
