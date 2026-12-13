@@ -25,7 +25,8 @@ Show the exact commands you ran and their output in the PR, including one failin
 
 ## Workflow
 
-Branch + PR per task; never push to `main`; never merge. CI (`ci`) and a second-agent review gate every merge.
+Branch + PR per task; never push to `main`; never merge. CI (`ci`) and a second-agent review gate every merge:
+OpenCode workers implement, a Claude worker reviews (factory `policies/agent-routing.md`).
 
 ## Testing against an endpoint
 

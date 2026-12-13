@@ -142,7 +142,7 @@ hand-written SVG to keep the HTML report dependency-free.
 
 ## 10. Open questions (for the human)
 
-1. License: MIT?
+1. License: MIT? — **Resolved 2026-12-13: MIT** (see `LICENSE`).
 2. Package name `llm-bench` unscoped, or scoped (`@kitdev-ai/llm-bench`)?
 3. Should v0.1 also support the legacy `/v1/completions` endpoint?
 4. Is storing response text opt-in (`--save-responses`) the right default?
