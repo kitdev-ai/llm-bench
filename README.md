@@ -4,7 +4,6 @@
 
 Benchmark any OpenAI-compatible endpoint. Measured, not guessed.
 
-[![npm version](https://img.shields.io/npm/v/llm-bench.svg)](https://www.npmjs.com/package/llm-bench)
 [![CI](https://github.com/kitdev-ai/llm-bench/actions/workflows/ci.yml/badge.svg)](https://github.com/kitdev-ai/llm-bench/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
@@ -15,11 +14,22 @@ single-file HTML report. It talks to vLLM, SGLang, Ollama, LiteLLM, hosted APIs 
 
 ## Install
 
-Node >= 22.12 required.
+The npm package is coming soon — it is not published yet. Until then, install from GitHub:
 
 ```sh
-npx llm-bench --help        # run without installing
-npm install -g llm-bench    # or install globally
+npm install -g github:kitdev-ai/llm-bench
+```
+
+Node >= 22.12 required. The install builds the CLI from source, so it needs a toolchain.
+
+Prefer to build from source yourself?
+
+```sh
+git clone https://github.com/kitdev-ai/llm-bench.git
+cd llm-bench
+pnpm install
+pnpm build
+node dist/cli.js --help
 ```
 
 ## Quick start
