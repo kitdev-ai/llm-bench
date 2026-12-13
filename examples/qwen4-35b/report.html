@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>llm-bench report — qwen4-35b</title>
+<style>
+:root {
+  --primary: #255DDA;
+  --ink: #060D1A;
+  --bg: #ffffff;
+  --card: #f4f7fd;
+  --border: #dce4f2;
+  --muted: #4f5d75;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --primary: #66A5FF;
+    --ink: #e9eef8;
+    --bg: #060D1A;
+    --card: #0e1930;
+    --border: #243450;
+    --muted: #a3b3cd;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0 auto;
+  padding: 32px 20px 48px;
+  max-width: 860px;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: Inter, "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-size: 15px;
+  line-height: 1.55;
+}
+header h1 { font-size: 22px; margin: 0 0 4px; }
+.meta { color: var(--muted); margin: 2px 0; font-size: 13px; }
+code { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; font-size: 0.92em; background: var(--card); padding: 1px 5px; border-radius: 4px; }
+.mono { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; }
+a { color: var(--primary); }
+section { margin-top: 28px; }
+h2 { font-size: 16px; margin: 0 0 10px; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th, td { text-align: left; padding: 5px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+th { color: var(--muted); font-weight: 600; background: var(--card); }
+tbody tr:last-child td { border-bottom: none; }
+svg { width: 100%; height: auto; display: block; }
+svg .bar { fill: var(--primary); }
+svg .line { fill: none; stroke: var(--primary); stroke-width: 1.5; }
+svg circle { fill: var(--primary); }
+svg .axis { stroke: var(--muted); stroke-width: 1; }
+svg .grid { stroke: var(--border); stroke-width: 1; }
+svg text { fill: var(--muted); font-size: 10px; font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.empty { color: var(--muted); font-style: italic; }
+.basis { color: var(--muted); font-size: 13px; margin: 0 0 8px; }
+footer {
+  margin-top: 40px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+footer .logo svg { width: 16px; height: 16px; display: block; }
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>llm-bench report</h1>
+<p class="meta">model <code>qwen4-35b</code> · endpoint <code>http://127.0.0.1:8000/v1</code></p>
+<p class="meta">generated <span class="mono">2026-12-13T14:25:03.150Z</span> · llm-bench 0.1.0 · node v24.18.1 · linux x64</p>
+</header>
+<section>
+<h2>Config</h2>
+<table>
+<thead><tr><th>setting</th><th>value</th></tr></thead>
+<tbody>
+<tr><td>base_url</td><td>http://127.0.0.1:8000/v1</td></tr>
+<tr><td>model</td><td>qwen4-35b</td></tr>
+<tr><td>requests</td><td><span class="mono">20</span></td></tr>
+<tr><td>concurrency</td><td><span class="mono">4</span></td></tr>
+<tr><td>warmup</td><td><span class="mono">1</span></td></tr>
+<tr><td>max_tokens</td><td><span class="mono">256</span></td></tr>
+<tr><td>timeout_seconds</td><td><span class="mono">120</span></td></tr>
+<tr><td>prompt_source</td><td>default</td></tr>
+</tbody>
+</table>
+</section>
+<section>
+<h2>Summary</h2>
+<table>
+<thead><tr><th>requests</th><th>ok</th><th>failed</th><th>token_counts</th><th>throughput (tokens/s)</th></tr></thead>
+<tbody>
+<tr><td><span class="mono">20</span></td><td><span class="mono">20</span></td><td><span class="mono">0</span></td><td>server</td><td><span class="mono">664.7</span></td></tr>
+</tbody>
+</table>
+</section>
+<section>
+<h2>Cost</h2>
+<p class="basis">All figures are estimate from the prices you entered.</p>
+<table>
+<thead><tr><th>figure</th><th>value</th><th>basis</th></tr></thead>
+<tbody>
+<tr><td>Cost per request</td><td><span class="mono">$0.00016</span></td><td>estimate from the prices you entered</td></tr>
+<tr><td>Cost per 1M output tokens</td><td><span class="mono">$0.626855</span></td><td>estimate from the prices you entered</td></tr>
+<tr><td>Prices</td><td>$1.5 per hour</td><td></td></tr>
+<tr><td>Total output tokens</td><td><span class="mono">5120</span></td><td></td></tr>
+</tbody>
+</table>
+</section>
+<section>
+<h2>Percentiles</h2>
+<table>
+<thead><tr><th>metric</th><th>p50</th><th>p90</th><th>p95</th><th>p99</th></tr></thead>
+<tbody>
+<tr><td>TTFT (ms)</td><td><span class="mono">73.8</span></td><td><span class="mono">90.3</span></td><td><span class="mono">116.7</span></td><td><span class="mono">123.9</span></td></tr>
+<tr><td>TTFC (ms)</td><td>n/a</td><td>n/a</td><td>n/a</td><td>n/a</td></tr>
+<tr><td>latency (ms)</td><td><span class="mono">1456.5</span></td><td><span class="mono">1693.1</span></td><td><span class="mono">1732.9</span></td><td><span class="mono">1771.3</span></td></tr>
+<tr><td>decode (tokens/s)</td><td><span class="mono">184.7</span></td><td><span class="mono">205.7</span></td><td><span class="mono">208.2</span></td><td><span class="mono">209</span></td></tr>
+</tbody>
+</table>
+</section>
+<section>
+<h2>Latency distribution (ms)</h2>
+<svg viewBox="0 0 640 240" role="img" aria-label="Latency histogram" xmlns="http://www.w3.org/2000/svg">
+<line class="axis" x1="46" y1="210" x2="628" y2="210"/>
+<text x="40" y="213" text-anchor="end">0</text>
+<line class="grid" x1="46" y1="12" x2="628" y2="12"/>
+<text x="40" y="15" text-anchor="end">6</text>
+<rect class="bar" x="46" y="177" width="95" height="33" rx="2"><title>1200–1300 ms: 1 request</title></rect><rect class="bar" x="143" y="45" width="95" height="165" rx="2"><title>1300–1400 ms: 5 requests</title></rect><rect class="bar" x="240" y="12" width="95" height="198" rx="2"><title>1400–1500 ms: 6 requests</title></rect><rect class="bar" x="337" y="111" width="95" height="99" rx="2"><title>1500–1600 ms: 3 requests</title></rect><rect class="bar" x="434" y="111" width="95" height="99" rx="2"><title>1600–1700 ms: 3 requests</title></rect><rect class="bar" x="531" y="144" width="95" height="66" rx="2"><title>1700–1800 ms: 2 requests</title></rect>
+<text x="46" y="230" text-anchor="middle">1200</text><text x="143" y="230" text-anchor="middle">1300</text><text x="240" y="230" text-anchor="middle">1400</text><text x="337" y="230" text-anchor="middle">1500</text><text x="434" y="230" text-anchor="middle">1600</text><text x="531" y="230" text-anchor="middle">1700</text><text x="628" y="230" text-anchor="middle">1800</text>
+</svg>
+</section>
+<section>
+<h2>Time to first token (ms)</h2>
+<svg viewBox="0 0 640 240" role="img" aria-label="Time to first token per request" xmlns="http://www.w3.org/2000/svg">
+<line class="axis" x1="46" y1="210" x2="628" y2="210"/>
+<text x="40" y="213" text-anchor="end">0</text>
+<line class="grid" x1="46" y1="111" x2="628" y2="111"/>
+<text x="40" y="114" text-anchor="end">100</text>
+<line class="grid" x1="46" y1="12" x2="628" y2="12"/>
+<text x="40" y="15" text-anchor="end">200</text>
+<polyline class="line" points="60.55,123.45 89.65,126.19 118.75,123.98 147.85,124.33 176.95,138.65 206.05,138.63 235.15,139.53 264.25,141.46 293.35,135.33 322.45,140.37 351.55,85.59 380.65,94.91 409.75,139.32 438.85,139.1 467.95,135.52 497.05,141.19 526.15,137.54 555.25,137.94 584.35,134.54 613.45,136.29"/>
+<circle cx="60.55" cy="123.45" r="3.5"><title>request 1: 87.4 ms</title></circle>
+<circle cx="89.65" cy="126.19" r="3.5"><title>request 2: 84.7 ms</title></circle>
+<circle cx="118.75" cy="123.98" r="3.5"><title>request 3: 86.9 ms</title></circle>
+<circle cx="147.85" cy="124.33" r="3.5"><title>request 4: 86.5 ms</title></circle>
+<circle cx="176.95" cy="138.65" r="3.5"><title>request 5: 72.1 ms</title></circle>
+<circle cx="206.05" cy="138.63" r="3.5"><title>request 6: 72.1 ms</title></circle>
+<circle cx="235.15" cy="139.53" r="3.5"><title>request 7: 71.2 ms</title></circle>
+<circle cx="264.25" cy="141.46" r="3.5"><title>request 8: 69.2 ms</title></circle>
+<circle cx="293.35" cy="135.33" r="3.5"><title>request 9: 75.4 ms</title></circle>
+<circle cx="322.45" cy="140.37" r="3.5"><title>request 10: 70.3 ms</title></circle>
+<circle cx="351.55" cy="85.59" r="3.5"><title>request 11: 125.7 ms</title></circle>
+<circle cx="380.65" cy="94.91" r="3.5"><title>request 12: 116.3 ms</title></circle>
+<circle cx="409.75" cy="139.32" r="3.5"><title>request 13: 71.4 ms</title></circle>
+<circle cx="438.85" cy="139.1" r="3.5"><title>request 14: 71.6 ms</title></circle>
+<circle cx="467.95" cy="135.52" r="3.5"><title>request 15: 75.2 ms</title></circle>
+<circle cx="497.05" cy="141.19" r="3.5"><title>request 16: 69.5 ms</title></circle>
+<circle cx="526.15" cy="137.54" r="3.5"><title>request 17: 73.2 ms</title></circle>
+<circle cx="555.25" cy="137.94" r="3.5"><title>request 18: 72.8 ms</title></circle>
+<circle cx="584.35" cy="134.54" r="3.5"><title>request 19: 76.2 ms</title></circle>
+<circle cx="613.45" cy="136.29" r="3.5"><title>request 20: 74.5 ms</title></circle>
+<text x="46" y="230">1</text>
+<text x="628" y="230" text-anchor="end">20</text>
+</svg>
+</section>
+<section>
+<h2>Samples</h2>
+<table>
+<thead><tr><th>#</th><th>status</th><th>TTFT (ms)</th><th>TTFC (ms)</th><th>latency (ms)</th><th>completion tokens</th><th>prompt tokens</th><th>decode (tokens/s)</th><th>error</th></tr></thead>
+<tbody>
+<tr><td><span class="mono">1</span></td><td>ok</td><td><span class="mono">87.4</span></td><td><span class="mono">n/a</span></td><td><span class="mono">1474.8</span></td><td><span class="mono">256</span></td><td><span class="mono">30</span></td><td><span class="mono">183.8</span></td><td></td></tr>
+<tr><td><span class="mono">2</span></td><td>ok</td><td><span class="mono">84.7</span></td><td><span class="mono">n/a</span></td><td><span class="mono">1310</span></td><td><span class="mono">256</span></td><td><span class="mono">30</span></td><td><span class="mono">208.1</span></td><td></td></tr>
+<tr><td><span class="mono">3</span></td><td>ok</td><td><span class="mono">86.9</span></td><td><span class="mono">n/a</span></td><td><span class="mono">1730.3</span></td><td><span class="mono">256</span></td><td><span class="mono">30</span></td><td><span class="mono">155.2</span></td><td></td></tr>
+<tr><td><span class="mono">4</span></td><td>ok</td><td><span class="mono">86.5</span></td><td><span class="mono">n/a</span></td><td><span class="mono">1391.8</span></td><td><span class="mono">256</span></td><td><span class="mono">30</span></td><td><span class="mono">195.4</span></td><td></td></tr>
+<tr><td><span class="mono">5</span></td><td>ok</td><td><span class="mono">72.1</span></td><td><span class="mono">n/a</span></td><td><span class="mono">1322.5</span></td><td><span class="mono">256</span></td><td><span class="mono">30</span></td><td><span class="mono">204</span></td><td></td></tr>
+<tr><td><span class="mono">6</span></td><td>ok</td><td><span class="mono">72.1</span></td><td><span class="mono">n/a</span></td><td><span class="mono">1689</span></td><td><span class="mono">256</span></td><td><span class="mono">30</span></td><td><span class="mono">157.7</span></td><td></td></tr>
+<tr><td><span class="mono">7</span></td><td>ok</td><td><span class="mono">71.2</span></td><td><span class="mono">n/a</span></td><td><span class="mono">1687.2</span></td><td><span class="mono">256</span></td><td><span class="mono">30</span></td><td><span class="mono">157.8</span></td><td></td></tr>
+<tr><td><span class="mono">8</span></td><td>ok</td><td><span class="mono">69.2</span></td><td><span class="mono">n/a</span></td><td><span class="mono">1443</span></td><td><span class="mono">256</span></td><td><span class="mono">30</span></td><td><span class="mono">185.6</span></td><td></td></tr>
+<tr><td><span class="mono">9</span></td><td>ok</td><td><span class="mono">75.4</span></td><td><span class="mono">n/a</span></td><td><span class="mono">1636.2</span></td><td><span class="mono">256</span></td><td><span class="mono">30</span></td><td><span class="mono">163.4</span></td><td></td></tr>
+<tr><td><span class="mono">10</span></td><td>ok</td><td><span class="mono">70.3</span></td><td><span class="mono">n/a</span></td><td><span class="mono">1439.3</span></td><td><span class="mono">256</span></td><td><span class="mono">30</span></td><td><span class="mono">186.3</span></td><td></td></tr>
+<tr><td><span class="mono">11</span></td><td>ok</td><td><span class="mono">125.7</span></td><td><span class="mono">n/a</span></td><td><span class="mono">1513.5</span></td><td><span class="mono">256</span></td><td><span class="mono">30</span></td><td><span class="mono">183.7</span></td><td></td></tr>
+<tr><td><span class="mono">12</span></td><td>ok</td><td><span class="mono">116.3</span></td><td><span class="mono">n/a</span></td><td><span class="mono">1429.1</span></td><td><span class="mono">256</span></td><td><span class="mono">30</span></td><td><span class="mono">194.3</span></td><td></td></tr>
+<tr><td><span class="mono">13</span></td><td>ok</td><td><span class="mono">71.4</span></td><td><span class="mono">n/a</span></td><td><span class="mono">1376.3</span></td><td><span class="mono">256</span></td><td><span class="mono">30</span></td><td><span class="mono">195.4</span></td><td></td></tr>
+<tr><td><span class="mono">14</span></td><td>ok</td><td><span class="mono">71.6</span></td><td><span class="mono">n/a</span></td><td><span class="mono">1780.9</span></td><td><span class="mono">256</span></td><td><span class="mono">30</span></td><td><span class="mono">149.2</span></td><td></td></tr>
+<tr><td><span class="mono">15</span></td><td>ok</td><td><span class="mono">75.2</span></td><td><span class="mono">n/a</span></td><td><span class="mono">1547.5</span></td><td><span class="mono">256</span></td><td><span class="mono">30</span></td><td><span class="mono">173.2</span></td><td></td></tr>
+<tr><td><span class="mono">16</span></td><td>ok</td><td><span class="mono">69.5</span></td><td><span class="mono">n/a</span></td><td><span class="mono">1288.7</span></td><td><span class="mono">256</span></td><td><span class="mono">30</span></td><td><span class="mono">209.2</span></td><td></td></tr>
+<tr><td><span class="mono">17</span></td><td>ok</td><td><span class="mono">73.2</span></td><td><span class="mono">n/a</span></td><td><span class="mono">1549</span></td><td><span class="mono">256</span></td><td><span class="mono">30</span></td><td><span class="mono">172.8</span></td><td></td></tr>
+<tr><td><span class="mono">18</span></td><td>ok</td><td><span class="mono">72.8</span></td><td><span class="mono">n/a</span></td><td><span class="mono">1470</span></td><td><span class="mono">256</span></td><td><span class="mono">30</span></td><td><span class="mono">182.5</span></td><td></td></tr>
+<tr><td><span class="mono">19</span></td><td>ok</td><td><span class="mono">76.2</span></td><td><span class="mono">n/a</span></td><td><span class="mono">1317.5</span></td><td><span class="mono">256</span></td><td><span class="mono">30</span></td><td><span class="mono">205.5</span></td><td></td></tr>
+<tr><td><span class="mono">20</span></td><td>ok</td><td><span class="mono">74.5</span></td><td><span class="mono">n/a</span></td><td><span class="mono">1400.5</span></td><td><span class="mono">256</span></td><td><span class="mono">30</span></td><td><span class="mono">192.3</span></td><td></td></tr>
+</tbody>
+</table>
+</section>
+</main>
+<footer>
+<span class="logo"><svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-label="Kitdev">
+  <title>Kitdev</title>
+  <!-- Mark only: the "K" on a transparent background, for use on any surface.
+       Favicon-exact geometry (32-box scaled x16); brand gradient stroke so it
+       stays recognisable off the tile. -->
+  <defs>
+    <linearGradient id="kdMark" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#7C3AED"/>
+      <stop offset="100%" stop-color="#4F46E5"/>
+    </linearGradient>
+  </defs>
+  <g stroke="url(#kdMark)" stroke-width="41.6" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M176 136 V376"/>
+    <path d="M344 136 L201.6 256 L344 376"/>
+  </g>
+</svg></span>
+<span>Made by <a href="https://kitdev.ai/?utm_source=llm-bench&utm_medium=report">kitdev.ai</a> · https://kitdev.ai/tools/llm-bench/</span>
+</footer>
+</body>
+</html>

@@ -145,7 +145,27 @@ reports have no cost section.
 
 ## Example report
 
-TODO-EXAMPLE-REPORT
+Measured on the kitdev.ai workserver, local vLLM, qwen4-35b FP8. 20 requests at concurrency 4 (1 warmup,
+256 max tokens), cost from an entered hardware price of $1.50 per hour:
+
+```sh
+llm-bench run --base-url http://127.0.0.1:8000/v1 --model qwen4-35b \
+  --requests 20 --concurrency 4 --price-per-hour 1.5 --out examples/qwen4-35b --format json,md,html
+```
+
+| requests | ok  | failed | token_counts | throughput (tokens/s) |
+| -------- | --- | ------ | ------------ | --------------------- |
+| 20       | 20  | 0      | server       | 664.7                 |
+
+| metric            | p50    | p90    | p95    | p99    |
+| ----------------- | ------ | ------ | ------ | ------ |
+| TTFT (ms)         | 73.8   | 90.3   | 116.7  | 123.9  |
+| TTFC (ms)         | n/a    | n/a    | n/a    | n/a    |
+| latency (ms)      | 1456.5 | 1693.1 | 1732.9 | 1771.3 |
+| decode (tokens/s) | 184.7  | 205.7  | 208.2  | 209    |
+
+The full report: [HTML](examples/qwen4-35b/report.html) · [JSON](examples/qwen4-35b/report.json) ·
+[Markdown](examples/qwen4-35b/report.md)
 
 ---
 
