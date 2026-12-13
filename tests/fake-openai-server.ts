@@ -1,4 +1,4 @@
-import { createServer, type Server } from "node:http";
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 
 export interface FakeServerOptions {
@@ -11,10 +11,31 @@ export interface FakeServerOptions {
   interTokenMs?: number;
   /** If set, requests must send `Authorization: Bearer <apiKey>`. */
   apiKey?: string;
+  /** If true, every request gets a 401 even with the correct key. */
+  alwaysUnauthorized?: boolean;
+  /** If set, every request fails with this HTTP status and a JSON error body. */
+  failStatus?: number;
+  /** If true, GET /v1/models is not served (the path 404s). */
+  noModels?: boolean;
+  /** If true, the completion stream omits the usage chunk. */
+  noUsage?: boolean;
+  /** If set, the completion stream is malformed: "bad-json" sends unparseable data, "no-done" omits the terminator. */
+  malformedStream?: "bad-json" | "no-done";
+  /** If true, 401 error bodies echo the received `Authorization` header (worst case for key leaks). */
+  echoAuthorization?: boolean;
+}
+
+export interface RecordedRequest {
+  method: string;
+  url: string;
+  headers: Record<string, string>;
+  body?: string;
 }
 
 export interface FakeServer {
   baseUrl: string;
+  /** Every request received, in order, with headers and body. */
+  requests: RecordedRequest[];
   close: () => Promise<void>;
 }
 
@@ -24,48 +45,93 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 export async function startFakeOpenAiServer(opts: FakeServerOptions = {}): Promise<FakeServer> {
   const model = opts.model ?? "fake-model";
   const tokens = opts.tokens ?? ["Hello", ",", " world", "!"];
+  const requests: RecordedRequest[] = [];
   const server: Server = createServer((req, res) => {
-    if (opts.apiKey && req.headers.authorization !== `Bearer ${opts.apiKey}`) {
-      res.writeHead(401, { "content-type": "application/json" });
-      res.end(JSON.stringify({ error: { message: "missing or wrong API key" } }));
+    res.on("error", () => undefined); // a client that aborts mid-stream must never crash the fixture
+    const bodyChunks: Buffer[] = [];
+    req.on("data", (chunk: Buffer) => bodyChunks.push(chunk));
+    req.on("end", () => {
+      const headers: Record<string, string> = {};
+      for (const [name, value] of Object.entries(req.headers)) {
+        if (typeof value === "string") headers[name] = value;
+        else if (Array.isArray(value)) headers[name] = value.join(", ");
+      }
+      requests.push({
+        method: req.method ?? "?",
+        url: req.url ?? "?",
+        headers,
+        ...(bodyChunks.length > 0 ? { body: Buffer.concat(bodyChunks).toString("utf8") } : {}),
+      });
+      handle(req, res);
+    });
+  });
+
+  const handle = (req: IncomingMessage, res: ServerResponse): void => {
+    if (opts.failStatus !== undefined) {
+      res.writeHead(opts.failStatus, { "content-type": "application/json" });
+      res.end(JSON.stringify({ error: { message: `forced failure (${String(opts.failStatus)})` } }));
       return;
     }
-    if (req.method === "GET" && req.url === "/v1/models") {
+    const authOk = opts.apiKey === undefined || req.headers.authorization === `Bearer ${opts.apiKey}`;
+    if (!authOk || opts.alwaysUnauthorized === true) {
+      const errorBody: Record<string, unknown> = { error: { message: "missing or wrong API key" } };
+      if (opts.echoAuthorization === true && req.headers.authorization !== undefined) {
+        errorBody.echo = req.headers.authorization;
+      }
+      res.writeHead(401, { "content-type": "application/json" });
+      res.end(JSON.stringify(errorBody));
+    } else if (req.method === "GET" && req.url === "/v1/models" && opts.noModels !== true) {
       res.writeHead(200, { "content-type": "application/json" });
       res.end(JSON.stringify({ object: "list", data: [{ id: model, object: "model" }] }));
-      return;
-    }
-    if (req.method === "POST" && req.url === "/v1/chat/completions") {
+    } else if (req.method === "POST" && req.url === "/v1/chat/completions") {
       void (async () => {
         res.writeHead(200, { "content-type": "text/event-stream" });
         const chunk = (delta: object, extra: object = {}) =>
           res.write(
-            `data: ${JSON.stringify({ object: "chat.completion.chunk", model, choices: [{ index: 0, delta }], ...extra })}\n\n`,
+            `data: ${JSON.stringify({
+              object: "chat.completion.chunk",
+              model,
+              choices: [{ index: 0, delta }],
+              ...extra,
+            })}\n\n`,
           );
-        chunk({ role: "assistant" });
-        await sleep(opts.ttftMs ?? 0);
-        for (const [i, t] of tokens.entries()) {
-          if (i > 0) await sleep(opts.interTokenMs ?? 0);
-          chunk({ content: t });
+        if (opts.malformedStream === "bad-json") {
+          res.write(`data: {"object": \n\n`);
+          res.end();
+        } else {
+          chunk({ role: "assistant" });
+          await sleep(opts.ttftMs ?? 0);
+          for (const [i, token] of tokens.entries()) {
+            if (i > 0) await sleep(opts.interTokenMs ?? 0);
+            chunk({ content: token });
+          }
+          if (opts.malformedStream === "no-done") {
+            res.end();
+            return;
+          }
+          if (opts.noUsage !== true) {
+            res.write(
+              `data: ${JSON.stringify({
+                object: "chat.completion.chunk",
+                model,
+                choices: [],
+                usage: { prompt_tokens: 5, completion_tokens: tokens.length, total_tokens: 5 + tokens.length },
+              })}\n\n`,
+            );
+          }
+          res.end("data: [DONE]\n\n");
         }
-        res.write(
-          `data: ${JSON.stringify({
-            object: "chat.completion.chunk",
-            model,
-            choices: [],
-            usage: { prompt_tokens: 5, completion_tokens: tokens.length, total_tokens: 5 + tokens.length },
-          })}\n\n`,
-        );
-        res.end("data: [DONE]\n\n");
       })();
-      return;
+    } else {
+      res.writeHead(404).end();
     }
-    res.writeHead(404).end();
-  });
+  };
+
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address() as AddressInfo;
   return {
-    baseUrl: `http://127.0.0.1:${port}/v1`,
+    baseUrl: `http://127.0.0.1:${String(port)}/v1`,
+    requests,
     close: () => new Promise((resolve, reject) => server.close((err) => (err ? reject(err) : resolve()))),
   };
 }

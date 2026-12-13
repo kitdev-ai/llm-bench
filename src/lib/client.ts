@@ -1,0 +1,274 @@
+/**
+ * OpenAI-compatible streaming client: `streamChat` and `listModels` on top of
+ * the built-in fetch. No SDK dependencies. The API key is only ever sent as an
+ * `Authorization: Bearer` header and is redacted from every error message.
+ */
+import { HttpError, LlmBenchError } from "./errors.js";
+import { SseParser, type SseEvent } from "./sse.js";
+
+export interface ChatMessage {
+  role: string;
+  content: string;
+}
+
+export interface Usage {
+  prompt_tokens?: number;
+  completion_tokens?: number;
+  total_tokens?: number;
+}
+
+/** One content token and the `performance.now()` timestamp (ms) at which it arrived. */
+export interface TokenTiming {
+  text: string;
+  ms: number;
+}
+
+/** Per-request timings; all values are `performance.now()` timestamps in ms. */
+export interface StreamTimings {
+  startMs: number;
+  /** Time of the first content token (TTFT); null when the stream produced none. */
+  firstTokenMs: number | null;
+  tokens: TokenTiming[];
+  endMs: number;
+}
+
+export interface StreamChatResult {
+  text: string;
+  /** Server-reported usage, or null when the server sends none. */
+  usage: Usage | null;
+  timings: StreamTimings;
+}
+
+export interface StreamChatOptions {
+  /** Base URL of an OpenAI-compatible endpoint, e.g. `http://localhost:8000/v1`. */
+  baseUrl: string;
+  /** API key, sent as `Authorization: Bearer` when set. Never logged or included in errors. */
+  apiKey?: string;
+  model: string;
+  messages: ChatMessage[];
+  maxTokens?: number;
+  /** Whole-request timeout in ms; exceeding it fails with kind "timeout". */
+  timeoutMs?: number;
+}
+
+export interface ListModelsOptions {
+  baseUrl: string;
+  apiKey?: string;
+}
+
+interface Accumulator {
+  tokens: TokenTiming[];
+  textParts: string[];
+  usage: Usage | null;
+  sawDone: boolean;
+}
+
+/** POST `{baseUrl}/chat/completions` with `stream: true` and collect text, usage and timings. */
+export async function streamChat(opts: StreamChatOptions): Promise<StreamChatResult> {
+  const url = joinUrl(opts.baseUrl, "chat/completions");
+  const startMs = performance.now();
+  const controller = new AbortController();
+  let timedOut = false;
+  let timer: NodeJS.Timeout | undefined;
+  if (opts.timeoutMs !== undefined && opts.timeoutMs > 0) {
+    timer = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, opts.timeoutMs);
+  }
+  const body = JSON.stringify({
+    model: opts.model,
+    messages: opts.messages,
+    stream: true,
+    stream_options: { include_usage: true },
+    ...(opts.maxTokens !== undefined ? { max_tokens: opts.maxTokens } : {}),
+  });
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: authHeaders(opts.apiKey, { "content-type": "application/json" }),
+      body,
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      throw new HttpError(
+        res.status,
+        redact(`POST ${url} returned ${res.status}${await errorDetail(res)}`, opts.apiKey),
+      );
+    }
+    const contentType = res.headers.get("content-type") ?? "";
+    if (!contentType.includes("text/event-stream")) {
+      throw new LlmBenchError(
+        "malformed_stream",
+        `POST ${url} returned content-type ${contentType === "" ? "(none)" : contentType}, expected text/event-stream`,
+      );
+    }
+    if (res.body === null) {
+      throw new LlmBenchError("malformed_stream", `POST ${url} returned an empty body`);
+    }
+    const acc: Accumulator = { tokens: [], textParts: [], usage: null, sawDone: false };
+    const parser = new SseParser();
+    const reader = res.body.getReader();
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (value !== undefined) consumeEvents(parser.feed(value), acc, url, opts.apiKey);
+      }
+      consumeEvents(parser.flush(), acc, url, opts.apiKey);
+    } catch (err) {
+      if (err instanceof LlmBenchError) throw err;
+      if (timedOut) throw new LlmBenchError("timeout", `POST ${url} timed out after ${String(opts.timeoutMs)}ms`);
+      throw new LlmBenchError("network", `connection to ${url} failed: ${describeError(err)}`);
+    } finally {
+      await reader.cancel().catch(() => undefined);
+    }
+    if (!acc.sawDone) {
+      throw new LlmBenchError("malformed_stream", `stream from ${url} ended without "data: [DONE]"`);
+    }
+    return {
+      text: acc.textParts.join(""),
+      usage: acc.usage,
+      timings: {
+        startMs,
+        firstTokenMs: acc.tokens[0]?.ms ?? null,
+        tokens: acc.tokens,
+        endMs: performance.now(),
+      },
+    };
+  } catch (err) {
+    if (timedOut) throw new LlmBenchError("timeout", `POST ${url} timed out after ${String(opts.timeoutMs)}ms`);
+    if (err instanceof LlmBenchError) throw err;
+    throw new LlmBenchError("network", `could not reach ${url}: ${describeError(err)}`);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
+/** GET `{baseUrl}/models` and return the model ids, in the order the server listed them. */
+export async function listModels(opts: ListModelsOptions): Promise<string[]> {
+  const url = joinUrl(opts.baseUrl, "models");
+  let res: Response;
+  try {
+    res = await fetch(url, { headers: authHeaders(opts.apiKey) });
+  } catch (err) {
+    throw new LlmBenchError("network", `could not reach ${url}: ${describeError(err)}`);
+  }
+  if (!res.ok) {
+    throw new HttpError(res.status, redact(`GET ${url} returned ${res.status}${await errorDetail(res)}`, opts.apiKey));
+  }
+  let body: unknown;
+  try {
+    body = await res.json();
+  } catch {
+    throw new LlmBenchError("malformed_stream", `GET ${url} did not return JSON`);
+  }
+  const data = asRecord(body)?.data;
+  if (!Array.isArray(data)) {
+    throw new LlmBenchError("malformed_stream", `GET ${url} returned an unexpected shape (no "data" array)`);
+  }
+  const ids: string[] = [];
+  for (const item of data) {
+    const id = asRecord(item)?.id;
+    if (typeof id === "string" && id !== "") ids.push(id);
+  }
+  return ids;
+}
+
+type ParsedEvent =
+  { kind: "done" } | { kind: "token"; text: string } | { kind: "usage"; usage: Usage } | { kind: "ignored" };
+
+function consumeEvents(events: SseEvent[], acc: Accumulator, url: string, apiKey: string | undefined): void {
+  for (const event of events) {
+    const parsed = parseEvent(event, url, apiKey);
+    if (parsed.kind === "done") acc.sawDone = true;
+    else if (parsed.kind === "token") {
+      acc.tokens.push({ text: parsed.text, ms: performance.now() });
+      acc.textParts.push(parsed.text);
+    } else if (parsed.kind === "usage") acc.usage = parsed.usage;
+  }
+}
+
+function parseEvent(event: SseEvent, url: string, apiKey: string | undefined): ParsedEvent {
+  if (event.data === "[DONE]") return { kind: "done" };
+  let chunk: unknown;
+  try {
+    chunk = JSON.parse(event.data);
+  } catch {
+    throw new LlmBenchError(
+      "malformed_stream",
+      redact(`invalid JSON in stream from ${url}: ${snippet(event.data)}`, apiKey),
+    );
+  }
+  const content = extractContent(chunk);
+  if (content !== null) return { kind: "token", text: content };
+  const usage = extractUsage(chunk);
+  if (usage !== null) return { kind: "usage", usage };
+  return { kind: "ignored" }; // role-only chunk, or anything else we do not measure
+}
+
+function extractContent(chunk: unknown): string | null {
+  const choices = asRecord(chunk)?.choices;
+  if (!Array.isArray(choices) || choices.length === 0) return null;
+  const content = asRecord(asRecord(choices[0] as unknown)?.delta)?.content;
+  return typeof content === "string" && content !== "" ? content : null;
+}
+
+function extractUsage(chunk: unknown): Usage | null {
+  const usage = asRecord(asRecord(chunk)?.usage);
+  if (usage === null) return null;
+  const out: Usage = {};
+  const prompt = asNumber(usage.prompt_tokens);
+  const completion = asNumber(usage.completion_tokens);
+  const total = asNumber(usage.total_tokens);
+  if (prompt !== undefined) out.prompt_tokens = prompt;
+  if (completion !== undefined) out.completion_tokens = completion;
+  if (total !== undefined) out.total_tokens = total;
+  return out;
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : null;
+}
+
+function asNumber(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
+function joinUrl(baseUrl: string, path: string): string {
+  return `${baseUrl.replace(/\/+$/, "")}/${path}`;
+}
+
+function authHeaders(apiKey: string | undefined, extra: Record<string, string> = {}): Record<string, string> {
+  if (apiKey === undefined || apiKey === "") return extra;
+  return { ...extra, authorization: `Bearer ${apiKey}` };
+}
+
+/** Replace any occurrence of the API key so it can never leak into output, errors or logs. */
+function redact(text: string, apiKey: string | undefined): string {
+  if (apiKey === undefined || apiKey === "") return text;
+  return text.split(apiKey).join("[redacted]");
+}
+
+/** Short, single-line snippet of an error response body for diagnostics. */
+async function errorDetail(res: Response): Promise<string> {
+  try {
+    const snippetText = snippet(await res.text());
+    return snippetText === "" ? "" : `: ${snippetText}`;
+  } catch {
+    return "";
+  }
+}
+
+function snippet(text: string, max = 200): string {
+  const oneLine = text.replace(/\s+/g, " ").trim();
+  return oneLine.length <= max ? oneLine : `${oneLine.slice(0, max)}...`;
+}
+
+function describeError(err: unknown): string {
+  if (err instanceof Error) {
+    const cause = err.cause instanceof Error ? `: ${err.cause.message}` : "";
+    return `${err.message}${cause}`;
+  }
+  return String(err);
+}
