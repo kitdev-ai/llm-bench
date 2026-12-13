@@ -1,3 +1,5 @@
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import { listModels, streamChat } from "../src/lib/client.js";
 import { HttpError, LlmBenchError } from "../src/lib/errors.js";
@@ -216,6 +218,34 @@ describe("streamChat", () => {
     expect((err as LlmBenchError).hint).toContain("--base-url");
   });
 
+  it("cancels the response body when it throws before consuming it", async () => {
+    // A 200 with a wrong content-type and an endless body: the client must throw
+    // malformed_stream AND release the socket, so the server sees the close.
+    let closed = false;
+    const raw = createServer((req, res) => {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.write('{"not": "a stream"}');
+      const interval = setInterval(() => res.write(" ".repeat(64)), 5);
+      res.on("close", () => {
+        closed = true;
+        clearInterval(interval);
+      });
+    });
+    await new Promise<void>((resolve) => raw.listen(0, "127.0.0.1", resolve));
+    const { port } = raw.address() as AddressInfo;
+    const err = await streamChat({
+      baseUrl: `http://127.0.0.1:${String(port)}/v1`,
+      model: "m",
+      messages: [...MESSAGES],
+    }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(LlmBenchError);
+    expect((err as LlmBenchError).kind).toBe("malformed_stream");
+    const deadline = Date.now() + 1000;
+    while (!closed && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 20));
+    raw.close();
+    expect(closed).toBe(true);
+  });
+
   it("never puts the API key into error messages, even when the server echoes it back", async () => {
     const s = await server({ apiKey: "server-key", echoAuthorization: true });
     const err = await streamChat({
@@ -297,4 +327,11 @@ describe("listModels", () => {
     expect(err).toBeInstanceOf(LlmBenchError);
     expect((err as LlmBenchError).kind).toBe("network");
   });
+
+  it("times out against a server that accepts the connection and never answers", async () => {
+    const s = await server({ blackHole: true });
+    const err = await listModels({ baseUrl: s.baseUrl, timeoutMs: 80 }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(LlmBenchError);
+    expect((err as LlmBenchError).kind).toBe("timeout");
+  }, 10_000);
 });

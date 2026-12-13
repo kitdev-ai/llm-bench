@@ -17,6 +17,8 @@ export interface FakeServerOptions {
   apiKey?: string;
   /** If true, every request gets a 401 even with the correct key. */
   alwaysUnauthorized?: boolean;
+  /** If true, accept connections and never respond (black-hole server for timeout tests). */
+  blackHole?: boolean;
   /** If set, every request fails with this HTTP status and a JSON error body. */
   failStatus?: number;
   /** If set, 401 responses use this custom body instead of the default one. */
@@ -79,6 +81,7 @@ export async function startFakeOpenAiServer(opts: FakeServerOptions = {}): Promi
   });
 
   const handle = (req: IncomingMessage, res: ServerResponse): void => {
+    if (opts.blackHole === true) return; // never respond
     if (opts.failStatus !== undefined) {
       res.writeHead(opts.failStatus, { "content-type": "application/json" });
       res.end(JSON.stringify({ error: { message: `forced failure (${String(opts.failStatus)})` } }));

@@ -10,6 +10,9 @@ export interface ModelsOptions {
   apiKeyEnv?: string;
 }
 
+/** Listing models should not hang on a black-hole endpoint (undici's default headers timeout is 300 s). */
+const DEFAULT_MODELS_TIMEOUT_MS = 60_000;
+
 /** `llm-bench models --base-url URL [--json] [--api-key-env NAME]`: list model ids. */
 export async function run(opts: ModelsOptions, io: Io): Promise<number> {
   if (opts.baseUrl === undefined || opts.baseUrl === "") {
@@ -25,6 +28,7 @@ export async function run(opts: ModelsOptions, io: Io): Promise<number> {
     const ids = await listModels({
       baseUrl: opts.baseUrl,
       ...(auth.apiKey !== undefined ? { apiKey: auth.apiKey } : {}),
+      timeoutMs: DEFAULT_MODELS_TIMEOUT_MS,
     });
     if (opts.json === true) {
       io.stdout(`${JSON.stringify(ids)}\n`);

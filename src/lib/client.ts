@@ -65,6 +65,8 @@ export interface StreamChatOptions {
 export interface ListModelsOptions {
   baseUrl: string;
   apiKey?: string;
+  /** Whole-request timeout in ms; exceeding it fails with kind "timeout". */
+  timeoutMs?: number;
 }
 
 interface Accumulator {
@@ -164,40 +166,57 @@ export async function streamChat(opts: StreamChatOptions): Promise<StreamChatRes
     throw new LlmBenchError("network", `could not reach ${url}: ${describeError(err)}`);
   } finally {
     if (timer !== undefined) clearTimeout(timer);
+    // Release the response body/socket on every path after the headers: an early
+    // throw (e.g. content-type mismatch) must not leave the connection busy until
+    // GC. Harmless after a completed or already-failed stream.
+    controller.abort();
   }
 }
 
 /** GET `{baseUrl}/models` and return the model ids, in the order the server listed them. */
 export async function listModels(opts: ListModelsOptions): Promise<string[]> {
   const url = joinUrl(opts.baseUrl, "models");
-  let res: Response;
+  const controller = new AbortController();
+  let timedOut = false;
+  let timer: NodeJS.Timeout | undefined;
+  if (opts.timeoutMs !== undefined && opts.timeoutMs > 0) {
+    timer = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, opts.timeoutMs);
+  }
   try {
-    res = await fetch(url, { headers: authHeaders(opts.apiKey) });
+    const res = await fetch(url, { headers: authHeaders(opts.apiKey), signal: controller.signal });
+    if (!res.ok) {
+      throw new HttpError(
+        res.status,
+        redact(`GET ${url} returned ${res.status}${await errorDetail(res, opts.apiKey)}`, opts.apiKey),
+      );
+    }
+    let body: unknown;
+    try {
+      body = await res.json();
+    } catch {
+      throw new LlmBenchError("malformed_stream", `GET ${url} did not return JSON`);
+    }
+    const data = asRecord(body)?.data;
+    if (!Array.isArray(data)) {
+      throw new LlmBenchError("malformed_stream", `GET ${url} returned an unexpected shape (no "data" array)`);
+    }
+    const ids: string[] = [];
+    for (const item of data) {
+      const id = asRecord(item)?.id;
+      if (typeof id === "string" && id !== "") ids.push(id);
+    }
+    return ids;
   } catch (err) {
+    if (timedOut) throw new LlmBenchError("timeout", `GET ${url} timed out after ${String(opts.timeoutMs)}ms`);
+    if (err instanceof LlmBenchError) throw err;
     throw new LlmBenchError("network", `could not reach ${url}: ${describeError(err)}`);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+    controller.abort(); // release the body/socket on every path
   }
-  if (!res.ok) {
-    throw new HttpError(
-      res.status,
-      redact(`GET ${url} returned ${res.status}${await errorDetail(res, opts.apiKey)}`, opts.apiKey),
-    );
-  }
-  let body: unknown;
-  try {
-    body = await res.json();
-  } catch {
-    throw new LlmBenchError("malformed_stream", `GET ${url} did not return JSON`);
-  }
-  const data = asRecord(body)?.data;
-  if (!Array.isArray(data)) {
-    throw new LlmBenchError("malformed_stream", `GET ${url} returned an unexpected shape (no "data" array)`);
-  }
-  const ids: string[] = [];
-  for (const item of data) {
-    const id = asRecord(item)?.id;
-    if (typeof id === "string" && id !== "") ids.push(id);
-  }
-  return ids;
 }
 
 type ParsedEvent =
